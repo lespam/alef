@@ -230,6 +230,8 @@ class TTSRender(Base):
     speed: Mapped[float] = mapped_column(Float, default=1.0)
     audio_path: Mapped[str] = mapped_column(Text)
     duration_s: Mapped[float] = mapped_column(Float)
+    # True when the engine gave no word timestamps and timings were estimated.
+    timings_estimated: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     timings: Mapped[list[WordTiming]] = relationship(

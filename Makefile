@@ -6,7 +6,7 @@ help:
 
 install: install-backend install-frontend ## Install backend + frontend dependencies
 
-install-backend: ## uv sync (core deps only; add EXTRAS=all for ML pipelines)
+install-backend: ## uv sync (core deps only; EXTRAS=tts|ingest|all for ML pipelines)
 	cd backend && uv sync $(if $(EXTRAS),--extra $(EXTRAS),)
 
 install-frontend: ## npm install

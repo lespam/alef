@@ -1,15 +1,58 @@
 "use client";
 
-import { useEffect } from "react";
+import { Fragment, memo, useEffect, useRef } from "react";
 
 import { BionicText } from "@/components/BionicText";
 import type { Zone } from "@/lib/api";
 import { usePreferences } from "@/lib/stores/preferences";
 import { useReader } from "@/lib/stores/reader";
+import { useTts } from "@/lib/stores/tts";
+import { readAloud } from "@/lib/tts/controller";
+
+import { followIntoView } from "./TtsHighlight";
+
+/** Words as spans so the TTS highlight can target them; only the active zone re-renders. */
+const ZoneWords = memo(function ZoneWords({ zone, bionic }: { zone: Zone; bionic: boolean }) {
+  const wordId = useTts((s) => (s.zoneId === zone.id ? s.wordId : null));
+  const sentence = useTts((s) => (s.zoneId === zone.id ? s.sentence : null));
+  const activeRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (wordId) followIntoView(activeRef.current);
+  }, [wordId]);
+
+  if (!zone.words.length) return <>{bionic ? <BionicText text={zone.text} /> : zone.text}</>;
+  return (
+    <>
+      {zone.words.map((w, i) => {
+        const inSentence = sentence !== null && w.sentence_index === sentence;
+        const active = w.id === wordId;
+        const nextInSentence = inSentence && zone.words[i + 1]?.sentence_index === sentence;
+        return (
+          <Fragment key={w.id}>
+            <span
+              ref={active ? activeRef : undefined}
+              data-word-id={w.id}
+              onClick={() => void readAloud.start(zone.id, w.id)}
+              className={`cursor-text rounded-[0.25em] ${
+                active ? "bg-tts-word text-tts-word-ink" : inSentence ? "bg-tts-sentence" : ""
+              }`}
+            >
+              {bionic ? <BionicText text={w.text} /> : w.text}
+            </span>
+            {i < zone.words.length - 1 && (
+              <span className={nextInSentence ? "bg-tts-sentence" : undefined}> </span>
+            )}
+          </Fragment>
+        );
+      })}
+    </>
+  );
+});
 
 function ZoneBlock({ zone }: { zone: Zone }) {
   const bionic = usePreferences((s) => s.bionic);
-  const body = bionic ? <BionicText text={zone.text} /> : zone.text;
+  const body = <ZoneWords zone={zone} bionic={bionic} />;
   const silent = zone.behavior === "SILENT";
   const common = `mb-[0.9em] ${silent ? "border-l-4 border-dashed border-zone-silent pl-3" : ""}`;
   const title = silent ? "Silent zone: not read aloud" : undefined;
@@ -36,8 +79,11 @@ function ZoneBlock({ zone }: { zone: Zone }) {
     case "table":
     case "equation":
       return (
-        <pre className={`${common} overflow-x-auto whitespace-pre-wrap rounded-md bg-panel p-3 font-mono text-[0.85em]`} title={title}>
-          {zone.text}
+        <pre
+          className={`${common} overflow-x-auto whitespace-pre-wrap rounded-md bg-panel p-3 font-mono text-[0.85em]`}
+          title={title}
+        >
+          {zone.kind === "table" ? zone.text : body}
         </pre>
       );
     case "figure":
@@ -72,14 +118,12 @@ export function ReflowView() {
   const loading = pages.some((p) => !layouts[p.page_index]);
 
   return (
-    <article className="reading-surface mx-auto min-h-full px-8 py-12" aria-busy={loading}>
+    <article className="reading-surface mx-auto min-h-full px-8 pb-32 pt-12" aria-busy={loading}>
       {zones.map((z) => (
         <ZoneBlock key={z.id} zone={z} />
       ))}
       {loading && <p className="text-ink-muted">Loading text…</p>}
-      {!loading && zones.length === 0 && (
-        <p className="text-ink-muted">This document has no readable text yet.</p>
-      )}
+      {!loading && zones.length === 0 && <p className="text-ink-muted">This document has no readable text yet.</p>}
     </article>
   );
 }

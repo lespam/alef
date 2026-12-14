@@ -1,7 +1,7 @@
 """Pydantic response models shared by API routers."""
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -124,3 +124,98 @@ class SearchHit(BaseModel):
     document_id: str
     page_index: int
     snippet: str
+
+
+# ------------------------------------------------------------------ TTS & settings
+
+
+class VoiceOut(BaseModel):
+    id: str
+    name: str
+    engine: str
+    language: str
+    gender: str | None = None
+    description: str | None = None
+
+
+class EngineOut(BaseModel):
+    name: str
+    label: str
+    local: bool
+    available: bool
+    reason: str | None
+
+
+class VoicesOut(BaseModel):
+    engines: list[EngineOut]
+    voices: list[VoiceOut]
+    default_voice: str | None
+
+
+class TimingOut(BaseModel):
+    word_id: str | None
+    token: str
+    start_ts: float
+    end_ts: float
+
+
+class SynthesizeIn(BaseModel):
+    zone_id: str
+    voice: str | None = None
+
+
+class SynthesizeOut(BaseModel):
+    render_id: str
+    zone_id: str
+    voice: str
+    audio_url: str
+    duration_s: float
+    estimated: bool
+    timings: list[TimingOut]
+
+
+class SpeakIn(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
+    voice: str | None = None
+    language: str = "en"
+
+
+class SpeakOut(BaseModel):
+    voice: str
+    audio_url: str
+    duration_s: float
+    estimated: bool
+    timings: list[TimingOut]
+
+
+class ExportIn(BaseModel):
+    document_id: str
+    format: Literal["mp3", "m4b", "wav"] = "mp3"
+    voice: str | None = None
+    rate: float = Field(default=1.0, ge=0.5, le=3.5)
+    pitch: float = Field(default=0.0, ge=-6, le=6)
+    zone_ids: list[str] | None = None
+    pages: tuple[int, int] | None = None  # inclusive, 0-based
+
+
+class TTSPrefs(BaseModel):
+    voice: str | None = None
+    gemini_model: str | None = None
+    gemini_style: str | None = Field(default=None, max_length=300)
+
+
+class SecretStatus(BaseModel):
+    name: str
+    configured: bool
+    source: Literal["env", "keyring", "file"] | None
+    hint: str | None
+    read_only: bool
+
+
+class SecretIn(BaseModel):
+    value: str = Field(min_length=8, max_length=512)
+
+
+class KeyTestOut(BaseModel):
+    ok: bool
+    message: str

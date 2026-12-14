@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PageInfo } from "@/lib/api";
 import { useReader } from "@/lib/stores/reader";
 
+import { TtsHighlight } from "./TtsHighlight";
 import { ZoneOverlay } from "./ZoneOverlay";
 
 /**
@@ -65,6 +66,7 @@ export function PdfPage({ pdf, info }: { pdf: PDFDocumentProxy | null; info: Pag
       role="region"
     >
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
+      {layout && !editMode && <TtsHighlight layout={layout} />}
       {editMode && layout && <ZoneOverlay pageIndex={info.page_index} layout={layout} />}
     </div>
   );

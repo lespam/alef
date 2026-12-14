@@ -169,3 +169,95 @@ export const api = {
   reorderZones: (pageId: string, ids: string[]) =>
     request<Zone[]>("/zones/reorder", json("POST", { page_id: pageId, zone_ids: ids })),
 };
+
+// ------------------------------------------------------------------- TTS & settings
+
+export interface Voice {
+  id: string; // "<engine>:<voice>"
+  name: string;
+  engine: string;
+  language: string;
+  gender: string | null;
+  description: string | null;
+}
+
+export interface EngineStatus {
+  name: string;
+  label: string;
+  local: boolean;
+  available: boolean;
+  reason: string | null;
+}
+
+export interface VoicesResponse {
+  engines: EngineStatus[];
+  voices: Voice[];
+  default_voice: string | null;
+}
+
+export interface Timing {
+  word_id: string | null;
+  token: string;
+  start_ts: number;
+  end_ts: number;
+}
+
+export interface Synthesis {
+  render_id?: string;
+  zone_id?: string;
+  voice: string;
+  audio_url: string;
+  duration_s: number;
+  estimated: boolean;
+  timings: Timing[];
+}
+
+export interface SecretStatus {
+  name: string;
+  configured: boolean;
+  source: "env" | "keyring" | "file" | null;
+  hint: string | null;
+  read_only: boolean;
+}
+
+export interface TTSPrefs {
+  voice: string | null;
+  gemini_model: string | null;
+  gemini_style: string | null;
+}
+
+export type ExportFormat = "mp3" | "m4b" | "wav";
+
+export const ttsApi = {
+  voices: () => request<VoicesResponse>("/tts/voices"),
+  synthesize: (zoneId: string, voice?: string | null) =>
+    request<Synthesis>("/tts/synthesize", json("POST", { zone_id: zoneId, voice: voice || null })),
+  speak: (text: string, voice?: string | null, language = "en") =>
+    request<Synthesis>("/tts/speak", json("POST", { text, voice: voice || null, language })),
+  export: async (body: {
+    document_id: string;
+    format: ExportFormat;
+    voice?: string | null;
+    rate: number;
+    pitch: number;
+    pages?: [number, number];
+  }): Promise<{ blob: Blob; filename: string }> => {
+    const res = await fetch("/api/tts/export", json("POST", body));
+    if (!res.ok) {
+      const detail = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new ApiError(res.status, detail.detail ?? res.statusText);
+    }
+    const cd = res.headers.get("content-disposition") ?? "";
+    const filename = /filename="([^"]+)"/.exec(cd)?.[1] ?? `export.${body.format}`;
+    return { blob: await res.blob(), filename };
+  },
+};
+
+export const settingsApi = {
+  keys: () => request<SecretStatus[]>("/settings/keys"),
+  putKey: (name: string, value: string) => request<SecretStatus>(`/settings/keys/${name}`, json("PUT", { value })),
+  deleteKey: (name: string) => request<SecretStatus>(`/settings/keys/${name}`, { method: "DELETE" }),
+  testKey: (name: string) => request<{ ok: boolean; message: string }>(`/settings/keys/${name}/test`, { method: "POST" }),
+  tts: () => request<TTSPrefs>("/settings/tts"),
+  putTts: (prefs: Partial<TTSPrefs>) => request<TTSPrefs>("/settings/tts", json("PUT", prefs)),
+};

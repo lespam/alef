@@ -28,6 +28,9 @@
   --tts-word-ink: #1c1c1e;
   --overlay-tint: transparent;
   /* Zone Editor fills/strokes (non-text, >= 3:1 stroke contrast on paper) */
+  /* PDF pages render white in every theme: on-page highlights always use light values */
+  --tts-word-on-page: #fde047;
+  --tts-sentence-on-page: rgba(37, 99, 235, 0.14);
   --zone-read: #2563eb;
   --zone-silent: #b45309;
   --zone-ignore: #6b6b75;

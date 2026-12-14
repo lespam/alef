@@ -30,6 +30,10 @@ backend/      Python 3.11+, FastAPI, async SQLAlchemy, SQLite (+FTS5)
       ingest.py         store upload → convert to PDF → layout → persist → FTS
       zones.py          Zone Editor ops (draw, resize/move, merge, split, reorder, delete)
       search_index.py   zone_fts maintenance + safe FTS5 search
+      secrets.py        API keys: env → OS keyring → data/secrets.json (0600); never in DB
+      tts/              base (engine protocol), kokoro_engine, gemini_engine (Interactions
+                        API), timing (token↔word alignment / estimation), audio (WAV, pitch,
+                        ffmpeg MP3/M4B + chapters), service (registry, cache, export)
   scripts/init_db.py
   tests/          pytest; conftest points LUMINA_DATA_DIR at a temp dir
 frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zustand
@@ -38,9 +42,11 @@ frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zu
   src/components/ UI components (client components marked "use client")
     library/        LibraryView (upload, list, delete)
     reader/         Reader, PdfPage (PDF.js canvas), ZoneOverlay (SVG editor), ZonePanel,
-                    ReflowView
+                    ReflowView, TtsHighlight, FocusStrip, PlayerBar, VoiceSelect
+    settings/       VoiceSettings (Gemini key, engines, default voice)
   src/lib/        theme.ts (tokens mirror), api.ts (typed client), pdf.ts (lazy PDF.js),
-                  stores/ (preferences = persisted prefs, reader = document/zone state)
+                  stores/ (preferences = persisted prefs incl. TTS, reader = document/zone
+                  state, tts = live playback), tts/ (controller.ts, units.ts)
 extension/    Manifest V3 companion ("Read & Clip the Web"), plain ES modules, no build step
 Makefile      Single entry point for dev commands
 ```
@@ -84,13 +90,14 @@ The Next.js dev server rewrites `/api/*` to `LUMINA_API_URL` (default
    creates new zones and moves words by `order_index`.
 6. **Zone behavior:** `READ_ALOUD` (spoken), `SILENT` (shown, skipped by TTS — for
    comprehension checks), `IGNORE` (hidden from TTS, search and RAG — headers/footers).
-7. **TTS caching:** `tts_renders` is keyed by zone + `text_sha256` + voice + speed.
+7. **TTS caching:** `tts_renders` is keyed by zone + `text_sha256` + engine + voice.
    Editing zone text invalidates by hash mismatch; do not delete renders eagerly.
 8. **Accommodation locks are enforced server-side.** The frontend hides locked tools,
    but every gated endpoint must also check the active profile (dependency, Step 5).
-9. **Secrets** (API keys, OAuth tokens) come from env or the OS keyring, never the
-   `settings` table and never the repo. `.env`, `credentials*.json`, `token*.json`
-   are git-ignored.
+9. **Secrets** (API keys, OAuth tokens) go through `services/secrets.py`: env var, then OS
+   keyring (`secrets` extra), then `data/secrets.json` (0600). Never the `settings` table,
+   never the repo, never returned by the API (only `configured`/`source`/last-4 hint).
+   `.env`, `credentials*.json`, `token*.json` are git-ignored.
 10. **No placeholder TODO stubs in core flows.** If a feature isn't built yet, don't
     expose a dead button for it.
 11. **Accessibility is a requirement, not polish:** WCAG 2.2 AAA contrast (7:1 body
@@ -128,7 +135,7 @@ The Next.js dev server rewrites `/api/*` to `LUMINA_API_URL` (default
 | `pages` | One per PDF page (or virtual page per section for reflowable formats) | `document_id`, `page_index` (0-based), `width`, `height` (pt), `rotation`, `image_path`, `ocr_applied` |
 | `zones` | Reading zones (Zone Editor unit) | `document_id`, `page_id`, `order_index`, `kind` (paragraph/heading/list_item/table/figure/equation/caption/page_header/page_footer/footnote/code), `behavior` (READ_ALOUD/SILENT/IGNORE), `heading_level`, `text`, `user_edited`, bbox |
 | `words` | Word boxes | `zone_id`, `order_index`, `line_index`, `sentence_index`, `char_start`, `char_end` (offsets into `zones.text`), `text`, bbox |
-| `tts_renders` | Cached audio per zone | `zone_id`, `text_sha256`, `engine`, `voice`, `lang_code`, `speed`, `audio_path`, `duration_s` |
+| `tts_renders` | Cached audio per zone | `zone_id`, `text_sha256`, `engine`, `voice`, `lang_code`, `speed`, `audio_path`, `duration_s`, `timings_estimated` |
 | `word_timings` | Kokoro token timestamps | `render_id`, `word_id` (nullable), `order_index`, `token`, `start_ts`, `end_ts` (seconds) |
 | `highlight_colors` | Semantic palette | `key` PK, `label`, `color`, `tool` (highlight/circle), `order_index`. Seeded: 6 highlight + 2 circle |
 | `annotations` | All 8 annotation kinds | `document_id`, `page_index`, `type`, `color_key`, `quoted_text`, `anchor` JSON, `body` JSON, `tags` JSON, `audio_path` |
@@ -179,6 +186,24 @@ voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in au
 - The overlay SVG uses `viewBox="0 0 page.width page.height"`, so it is in PDF points and
   needs no scaling code.
 
+### Text-to-speech (Step 3)
+- Voice ids are `"<engine>:<voice>"` (`kokoro:af_heart`, `gemini:Kore`). Engines live in
+  `service.ENGINES`; tests register fakes there. Default voice: `settings["tts"].voice`, else
+  Kokoro for the document language, else the first Gemini voice.
+- Zones are synthesized at 1× and cached (`tts_renders`, WAV in `data/audio/`). **Speed is
+  applied on playback** (`playbackRate`, preservesPitch), so changing speed never re-synthesizes.
+- **Pitch**: `GET /api/tts/audio/{id}?pitch=n` resamples by r = 2^(n/12); the player sets
+  `playbackRate = rate / r` and maps `originalTime = currentTime * r`.
+- **Word timings**: Kokoro token timestamps are aligned to zone words at character level
+  (`timing.align`, handles "1990" → "nineteen ninety"). Gemini has no timestamps, so timings
+  are estimated over the voiced span (`timings_estimated = true`; UI says "approximate").
+- Reading modes: continuous, self-paced (pause at unit boundary: word, phrase, line,
+  sentence, paragraph, section), word-by-word (auto pause between words). Highlight-only
+  unit arrives with annotations in Step 4.
+- Gemini uses `POST /v1beta/interactions` with `x-goog-api-key`, model from
+  `settings["tts"].gemini_model` (default `gemini-3.8-flash-tts`). A key Google rejects is not
+  saved; if Google is unreachable the key is saved and checked on first use.
+
 ### Migrations
 Step 1 uses `Base.metadata.create_all` (`make init-db`, also run on API startup).
 Introduce Alembic before the first schema change that must preserve user data.
@@ -198,8 +223,15 @@ Implemented:
   `POST /api/zones/{id}/split`, `POST /api/zones/reorder`
 - `GET /api/highlight-colors`
 
-Planned (by step): OPDS/Bookshare feed import (Step 5 with connectors); `POST /api/tts/synthesize`
-→ audio URL + `[{word_id, token, start_ts, end_ts}]`, `POST /api/tts/export` (Step 3);
+- `GET /api/tts/voices`, `POST /api/tts/synthesize` {zone_id, voice?} → audio URL +
+  `[{word_id, token, start_ts, end_ts}]`, `GET /api/tts/audio/{render_id}?pitch=`
+- `POST /api/tts/speak` {text, voice?} (ad-hoc, cached by hash), `GET /api/tts/speak/{key}`
+- `POST /api/tts/export` {document_id, format mp3|m4b|wav, voice, rate, pitch, pages?,
+  zone_ids?} → file download with chapter markers (headings ≤ H2, else per page)
+- `GET /api/settings/keys`, `PUT|DELETE /api/settings/keys/{name}`,
+  `POST /api/settings/keys/{name}/test`, `GET|PUT /api/settings/tts`
+
+Planned (by step): OPDS/Bookshare feed import (Step 5 with connectors);
 annotations, cornell, vocab, mind maps, citations (Step 4); `/api/ai/*`,
 `/api/connectors/obsidian|gdrive/*`, `/api/profiles/*` (Step 5).
 
@@ -220,6 +252,7 @@ data-overlay="none|cream|sage|slate">` is driven by `ThemeSync` from the store.
 | focus | `#D97706` | `#F59E0B` | Amber focus ring |
 | tts-sentence | `rgba(37,99,235,.12)` | `rgba(96,165,250,.16)` | |
 | tts-word | `#FDE047` | `#60A5FA` | spec dark `#3B82F6` max 5.3:1; lightened for AAA |
+| tts-word-on-page / tts-sentence-on-page | `#FDE047` / `rgba(37,99,235,.14)` | same | PDF pages are white in every theme; drawn with `mix-blend-mode: multiply` |
 | zone-read / zone-silent / zone-ignore | `#2563EB` / `#B45309` / `#6B6B75` | `#60A5FA` / `#F59E0B` / `#8B8B95` | Zone Editor strokes; behavior also shown by dash pattern |
 
 Irlen overlays (light theme only): Soft Cream `#FDF6E3`, Sage Mist `#EEF5F0`,
@@ -238,6 +271,6 @@ Writing Studio) → top bar → main canvas → toggleable right Inspector drawe
 
 - [x] **Step 1** Scaffold, `CLAUDE.md`, DB schema + FTS5, theme tokens, fonts, shell, extension skeleton
 - [x] **Step 2** Docling + PyMuPDF ingestion, page images, word boxes, zones; PDF.js + SVG overlay reader; Zone Editor
-- [ ] **Step 3** Kokoro TTS + word timestamps, `/api/tts/*`, 60fps dual-color sync, Magnified Focus Strip, MP3 export
+- [x] **Step 3** Kokoro TTS + word timestamps, `/api/tts/*`, 60fps dual-color sync, Magnified Focus Strip, MP3 export; Gemini voices + key settings
 - [ ] **Step 4** 5 annotation types + highlighters, Cornell notes, Vocabulary Builder, Talking Calculator, React Flow mind map → outline → split-screen draft, word prediction
 - [ ] **Step 5** LiteLLM/LangGraph routing, RAG, Obsidian exporter, Google Drive OAuth sync, accommodation locks, `docker-compose.yml`

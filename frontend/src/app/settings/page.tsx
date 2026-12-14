@@ -1,0 +1,10 @@
+import { AppShell } from "@/components/AppShell";
+import { VoiceSettings } from "@/components/settings/VoiceSettings";
+
+export default function SettingsPage() {
+  return (
+    <AppShell toolbar={<h1 className="px-2 text-sm font-medium">Settings</h1>}>
+      <VoiceSettings />
+    </AppShell>
+  );
+}

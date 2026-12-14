@@ -10,8 +10,11 @@ import { api } from "@/lib/api";
 import { openPdf } from "@/lib/pdf";
 import { usePreferences } from "@/lib/stores/preferences";
 import { useReader } from "@/lib/stores/reader";
+import { readAloud } from "@/lib/tts/controller";
 
+import { FocusStrip } from "./FocusStrip";
 import { PdfPage } from "./PdfPage";
+import { PlayerBar } from "./PlayerBar";
 import { ReflowView } from "./ReflowView";
 import { ZonePanel } from "./ZonePanel";
 
@@ -50,11 +53,14 @@ function Segmented<T extends string>({
 export function Reader({ documentId }: { documentId: string }) {
   const r = useReader();
   const setPref = usePreferences((s) => s.set);
+  const focusStrip = usePreferences((s) => s.focusStrip);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
 
   useEffect(() => {
+    readAloud.reset();
     void r.open(documentId);
+    return () => readAloud.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [documentId]);
 
@@ -75,6 +81,7 @@ export function Reader({ documentId }: { documentId: string }) {
 
   const toggleEdit = () => {
     const on = !r.editMode;
+    if (on) readAloud.pause();
     r.setEditMode(on);
     if (on) setPref("inspectorOpen", true);
   };
@@ -147,6 +154,7 @@ export function Reader({ documentId }: { documentId: string }) {
       toolbar={toolbar}
       inspectorTabs={r.editMode ? [{ id: "zones", label: "Zones", content: <ZonePanel /> }] : []}
     >
+      {focusStrip && !r.editMode && <FocusStrip />}
       <div className="sr-only" role="status" aria-live="polite">
         {r.announcement}
       </div>
@@ -167,12 +175,13 @@ export function Reader({ documentId }: { documentId: string }) {
       {r.viewMode === "reflow" ? (
         <ReflowView />
       ) : (
-        <div className="flex flex-col gap-6 px-6 py-8">
+        <div className="flex flex-col gap-6 px-6 pb-32 pt-8">
           {r.pages.map((p) => (
             <PdfPage key={p.id} pdf={pdf} info={p} />
           ))}
         </div>
       )}
+      {r.doc && !r.editMode && <PlayerBar />}
     </AppShell>
   );
 }

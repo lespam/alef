@@ -32,11 +32,16 @@ backend/      Python 3.11+, FastAPI, async SQLAlchemy, SQLite (+FTS5)
       search_index.py   zone_fts maintenance + safe FTS5 search
       annotations.py    body models per type, anchor resolution (word_ids → rects + quoted
                         text), bubble grading, study-outline extraction
+      study.py          Cornell rows from annotations, Markdown export; vocabulary export
+      reference.py      dictionary: Pyphen syllables, eng-to-ipa IPA, WordNet (wn, own
+                        thread) + optional Gemini (simple definition, translation, emoji)
+      gemini_text.py    Gemini structured JSON (Interactions API, response_format schema)
+      calculator.py     safe arithmetic parser (no eval) + spoken wording (en/es)
       secrets.py        API keys: env → OS keyring → data/secrets.json (0600); never in DB
       tts/              base (engine protocol), kokoro_engine, gemini_engine (Interactions
                         API), timing (token↔word alignment / estimation), audio (WAV, pitch,
                         ffmpeg MP3/M4B + chapters), service (registry, cache, export)
-  scripts/init_db.py
+  scripts/init_db.py, scripts/reference_data.py (WordNet download)
   tests/          pytest; conftest points LUMINA_DATA_DIR at a temp dir
 frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zustand
   src/app/        Routes, layout.tsx (font imports), globals.css (design tokens)
@@ -48,10 +53,14 @@ frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zu
                     PlayerBar, VoiceSelect, AnnotationLayer (marks SVG + note markers),
                     SelectionPill, AnnotationEditor (popover per type), NotesPanel
     settings/       VoiceSettings (Gemini key, engines, default voice)
+    study/          StudyPanel (reader tab), CornellEditor (/study/cornell/[id]),
+                    StudyLibrary (/study "Extracted Notes"), VocabCard
+                    + reader/WordLookup (dictionary popover), TalkingCalculator (top bar)
   src/lib/        theme.ts (tokens mirror), api.ts (typed client), pdf.ts (lazy PDF.js),
                   stores/ (preferences = persisted prefs incl. TTS, reader = document/zone
                   state, tts = live playback, annotations = notes + word selection +
-                  placement tool), tts/ (controller.ts, units.ts)
+                  placement tool + dictionary request, study = Cornell + vocab of the open
+                  document), tts/ (controller.ts, units.ts, speak.ts = one-off speech)
 extension/    Manifest V3 companion ("Read & Clip the Web"), plain ES modules, no build step
 Makefile      Single entry point for dev commands
 ```
@@ -66,6 +75,7 @@ Never import across packages. Shared contracts are documented here and mirrored 
 |---|---|
 | Install everything | `make install` |
 | Install ML extras (Docling, Kokoro, LiteLLM, Google) | `make install-backend EXTRAS=all` |
+| Offline English dictionary (Open English WordNet, once) | `make reference-data` |
 | Create DB + FTS5 + seed | `make init-db` |
 | Run API (:8000) and web (:3000) | `make dev` |
 | Backend tests | `make test` (`cd backend && uv run pytest -q`) |
@@ -84,7 +94,7 @@ The Next.js dev server rewrites `/api/*` to `LUMINA_API_URL` (default
    writing) must work offline. Cloud AI and Drive are opt-in enhancements.
 2. **SQLite is the source of truth.** Obsidian and Drive are sync targets; they never
    own state. Track every push/pull in `sync_records` so sync is idempotent.
-3. **Heavy deps are optional extras** (`ingest`, `tts`, `ai`, `connectors` in
+3. **Heavy deps are optional extras** (`ingest`, `tts`, `ai`, `connectors`, `reference` in
    `pyproject.toml`). Import them lazily inside the service that uses them and return
    a clear 503 if the extra is missing. Core API must start with core deps only.
 4. **Coordinates:** all bounding boxes are PDF page space (points, origin top-left,
@@ -227,6 +237,29 @@ voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in au
   (`readAloud.startRanges`): each plays the zone's cached audio from the first word and
   stops after the last word's `end_ts`. Ranges may include Silent zones (explicit choice).
 
+### Study tools (Step 4b)
+- **Cornell**: `POST /api/cornell {document_id}` builds rows in reading order: highlight/circle
+  → cue = its note or palette label, note = quoted text; footnote → cue = quoted text,
+  note = footnote; bubble → cue = prompt; sticky (with text) → cue "Note". Strikes are skipped.
+  `POST /cornell/{id}/sync` appends rows only for annotations not yet on the sheet. The
+  editor autosaves (700 ms debounce) and exports Markdown (cues | notes table + summary).
+- **Dictionary** (`GET /api/reference/lookup`): local first. Syllables = Pyphen (`left=1,
+  right=1`, vowel-less fragments merged back); IPA = eng-to-ipa (English only); definitions +
+  synonyms = WordNet `oewn:2024` in `data/wordnet` (`make reference-data`). `wn` holds one
+  SQLite connection per thread, so every call goes through `reference.run_wn` (one dedicated
+  thread). Gemini (key + `cloud=true`) adds a context-aware simple definition, translation,
+  an emoji picture, and definitions when WordNet has none (e.g. Spanish). Cloud failures
+  become `notice`, never errors. Translation has no offline engine yet.
+- **Vocabulary**: entries are looked up on create (`definition` = simple definition, else the
+  first WordNet sense). `from-annotations` adds every highlight of a color (default
+  `vocabulary`), deduped by lowercase term per document. Export md / csv (Anki-friendly).
+- **Talking Calculator**: `POST /api/calculator/evaluate` parses + − × ÷ ^ % √ ( ) with a
+  recursive-descent parser (decimal comma accepted), returns `display` and `spoken`
+  ("3 plus 4 times 2 equals 11" / "… es igual a 11"). Keys are spoken client-side.
+- One-off speech (dictionary, calculator, Cornell) uses `lib/tts/speak.ts` →
+  `/api/tts/speak` with the reader's voice/speed/pitch.
+- Selecting one word on a PDF page: a short drag inside the word, or double-click.
+
 ### Migrations
 Step 1 uses `Base.metadata.create_all` (`make init-db`, also run on API startup).
 Introduce Alembic before the first schema change that must preserve user data.
@@ -254,13 +287,19 @@ Implemented:
 - `GET /api/settings/keys`, `PUT|DELETE /api/settings/keys/{name}`,
   `POST /api/settings/keys/{name}/test`, `GET|PUT /api/settings/tts`
 
+- `GET /api/reference/status`, `GET /api/reference/lookup?term=&language=&context=&translate_to=&cloud=`,
+  `POST /api/calculator/evaluate` {expression, language}
+- `GET|POST /api/cornell`, `GET|PATCH|DELETE /api/cornell/{id}`, `POST /api/cornell/{id}/sync`,
+  `GET /api/cornell/{id}/export` (Markdown)
+- `GET|POST /api/vocabulary`, `POST /api/vocabulary/from-annotations`,
+  `PATCH|DELETE /api/vocabulary/{id}`, `GET /api/vocabulary/export?document_id=&format=md|csv`
 - `GET /api/documents/{id}/annotations?page=&type=`, `POST /api/annotations`,
   `PATCH|DELETE /api/annotations/{id}`, `POST|GET /api/annotations/{id}/audio`,
   `POST /api/annotations/{id}/check` {response}, `GET /api/documents/{id}/study-outline?color=`,
   `PATCH /api/highlight-colors/{key}` {label?, color?}
 
 Planned (by step): OPDS/Bookshare feed import (Step 5 with connectors);
-cornell, vocab, mind maps, citations (Step 4b/4c); `/api/ai/*`,
+mind maps, citations, word prediction (Step 4c); `/api/ai/*`,
 `/api/connectors/obsidian|gdrive/*`, `/api/profiles/*` (Step 5).
 
 ## 6. Design system
@@ -305,6 +344,6 @@ Writing Studio) → top bar → main canvas → toggleable right Inspector drawe
 - [x] **Step 3** Kokoro TTS + word timestamps, `/api/tts/*`, 60fps dual-color sync, Magnified Focus Strip, MP3 export; Gemini voices + key settings
 - [ ] **Step 4** split in three blocks:
   - [x] **4a** 8 annotation kinds, 6 semantic highlighters + 2 circles, bubble quizzes, voice notes, Notes panel, study-outline extraction, read highlights / selection aloud
-  - [ ] **4b** Cornell notes, Vocabulary Builder, reference/translation, Talking Calculator
+  - [x] **4b** Cornell notes, Vocabulary Builder, dictionary (offline + Gemini translation), Talking Calculator
   - [ ] **4c** React Flow mind map → outline → split-screen draft, word prediction, citations
 - [ ] **Step 5** LiteLLM/LangGraph routing, RAG, Obsidian exporter, Google Drive OAuth sync, accommodation locks, `docker-compose.yml`

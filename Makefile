@@ -1,13 +1,16 @@
 # LuminaRead developer commands. Run `make help`.
-.PHONY: help install install-backend install-frontend init-db dev dev-backend dev-frontend test lint typecheck build check
+.PHONY: help install install-backend install-frontend init-db reference-data dev dev-backend dev-frontend test lint typecheck build check
 
 help:
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  %-18s %s\n", $$1, $$2}'
 
 install: install-backend install-frontend ## Install backend + frontend dependencies
 
-install-backend: ## uv sync (core deps only; EXTRAS=tts|ingest|all for ML pipelines)
-	cd backend && uv sync $(if $(EXTRAS),--extra $(EXTRAS),)
+install-backend: ## uv sync (core + light reference extra; EXTRAS=tts|ingest|all for ML pipelines)
+	cd backend && uv sync --extra reference $(if $(EXTRAS),--extra $(EXTRAS),)
+
+reference-data: ## Download the offline English dictionary (Open English WordNet) once
+	cd backend && uv run python -m scripts.reference_data
 
 install-frontend: ## npm install
 	cd frontend && npm install

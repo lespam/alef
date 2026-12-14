@@ -78,7 +78,7 @@ export function TtsHighlight({ layout }: { layout: PageLayout }) {
   const ordered = useMemo(() => pageWords(layout), [layout]);
   const selection = useAnnotations((s) => (s.selection?.pageIndex === pageIndex ? s.selection : null));
   const placeTool = useAnnotations((s) => s.placeTool);
-  const drag = useRef<{ start: number; end: number; moved: boolean } | null>(null);
+  const drag = useRef<{ start: number; end: number; moved: boolean; x: number; y: number } | null>(null);
 
   const toPage = (e: PointerEvent) => {
     const ctm = svgRef.current?.getScreenCTM();
@@ -112,12 +112,17 @@ export function TtsHighlight({ layout }: { layout: PageLayout }) {
     if (i < 0) return;
     e.preventDefault(); // no native text selection / focus jump
     svgRef.current?.setPointerCapture(e.pointerId);
-    drag.current = { start: i, end: i, moved: false };
+    drag.current = { start: i, end: i, moved: false, x: e.clientX, y: e.clientY };
   };
   const onPointerMove = (e: PointerEvent<SVGSVGElement>) => {
     const d = drag.current;
     if (!d) return;
     const i = hit(e);
+    // A short drag inside one word selects that word.
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) {
+      d.moved = true;
+      select(d.start, i < 0 ? d.end : i);
+    }
     if (i < 0 || i === d.end) return;
     d.end = i;
     d.moved = true;
@@ -148,6 +153,13 @@ export function TtsHighlight({ layout }: { layout: PageLayout }) {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={() => (drag.current = null)}
+      onDoubleClick={(e) => {
+        // Double-click selects one word (the first click started reading: pause it).
+        const i = hit(e as unknown as PointerEvent);
+        if (i < 0 || placeTool) return;
+        readAloud.pause();
+        select(i, i);
+      }}
       aria-hidden="true"
     >
       {selRects.map((b, i) => (

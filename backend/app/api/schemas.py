@@ -293,3 +293,130 @@ class StudyOutline(BaseModel):
     title: str
     groups: list[OutlineGroup]
     markdown: str
+
+
+# ----------------------------------------------------------------- study tools
+
+
+class Definition(BaseModel):
+    pos: str = ""
+    text: str
+    examples: list[str] = Field(default_factory=list)
+
+
+class LookupOut(BaseModel):
+    term: str
+    language: str
+    syllables: list[str]
+    phonetic: str | None
+    simple_definition: str | None
+    definitions: list[Definition]
+    synonyms: list[str]
+    translation: str | None
+    translation_language: str | None
+    icon: str | None
+    sources: list[str]
+    notice: str | None
+
+
+class ReferenceStatus(BaseModel):
+    syllables: bool
+    phonetic: bool
+    wordnet: bool
+    wordnet_reason: str | None
+    cloud: bool
+
+
+class CalcIn(BaseModel):
+    expression: str = Field(max_length=500)
+    language: str = "en"
+
+
+class CalcOut(BaseModel):
+    value: float | None
+    display: str
+    spoken: str
+    expression_spoken: str
+    error: str | None
+
+
+class CornellRow(BaseModel):
+    id: str = ""
+    cue: str = Field(default="", max_length=5000)
+    note: str = Field(default="", max_length=20000)
+    source: dict | None = None
+
+
+class CornellIn(BaseModel):
+    document_id: str | None = None
+    title: str | None = Field(default=None, max_length=512)
+    from_annotations: bool = True
+    colors: list[str] | None = None
+
+
+class CornellPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=512)
+    rows: list[CornellRow] | None = Field(default=None, max_length=1000)
+    summary: str | None = Field(default=None, max_length=20000)
+
+
+class CornellOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    document_id: str | None
+    title: str
+    rows: list[CornellRow]
+    summary: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class VocabIn(BaseModel):
+    term: str = Field(min_length=1, max_length=256)
+    document_id: str | None = None
+    annotation_id: str | None = None
+    page_index: int | None = None
+    language: str = "en"
+    context: str = Field(default="", max_length=2000)
+    translate_to: str = ""
+    lookup: bool = True
+    cloud: bool = True
+
+
+class VocabFromAnnotations(BaseModel):
+    document_id: str
+    color_key: str = "vocabulary"
+    translate_to: str = ""
+    cloud: bool = True
+
+
+class VocabPatch(BaseModel):
+    term: str | None = Field(default=None, min_length=1, max_length=256)
+    definition: str | None = None
+    translation: str | None = None
+    translation_language: str | None = None
+    syllables: list[str] | None = None
+    phonetic: str | None = None
+    synonyms: list[str] | None = None
+    icon: str | None = Field(default=None, max_length=64)
+
+
+class VocabOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    document_id: str | None
+    annotation_id: str | None
+    term: str
+    language: str
+    definition: str | None
+    translation: str | None
+    translation_language: str | None
+    syllables: list[str]
+    phonetic: str | None
+    synonyms: list[str]
+    icon: str | None
+    page_index: int | None
+    created_at: datetime
+    updated_at: datetime

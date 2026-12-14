@@ -29,6 +29,14 @@ export interface ReaderPreferences {
   readingMode: ReadingMode;
   readingUnit: ReadingUnit;
   focusStrip: boolean;
+  /** Language code to translate looked-up words into; "" = no translation. */
+  translateTo: string;
+  /** Allow the cloud dictionary (Gemini) when a key is configured. */
+  dictionaryCloud: boolean;
+  /** Wording language for the Talking Calculator. */
+  calcLanguage: "en" | "es";
+  /** Speak each calculator key as it is pressed. */
+  calcSpeakKeys: boolean;
 }
 
 interface PreferencesStore extends ReaderPreferences {
@@ -54,6 +62,10 @@ export const DEFAULT_PREFERENCES: ReaderPreferences = {
   readingMode: "continuous",
   readingUnit: "sentence",
   focusStrip: false,
+  translateTo: "",
+  dictionaryCloud: true,
+  calcLanguage: "en",
+  calcSpeakKeys: true,
 };
 
 export const usePreferences = create<PreferencesStore>()(
@@ -76,8 +88,8 @@ export const usePreferences = create<PreferencesStore>()(
     }),
     {
       name: "luminaread.preferences",
-      version: 2,
-      // v1 → v2 added TTS fields; fill them from defaults.
+      version: 3,
+      // v1 → v2 added TTS fields, v2 → v3 dictionary fields; fill them from defaults.
       migrate: (state) => ({ ...DEFAULT_PREFERENCES, ...(state as Partial<ReaderPreferences>) }),
     },
   ),

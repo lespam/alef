@@ -214,6 +214,29 @@ def check_answer(body: dict[str, Any], response: Any) -> dict[str, Any]:
 # ---------------------------------------------------------------- study outline
 
 
+async def reading_order_key(session: AsyncSession, anns: list[Annotation]):
+    """Sort key for annotations in reading order: page, zone order, word order (by the
+    first anchored word; point-anchored notes sort by their y position)."""
+    first_ids = [a.anchor.get("word_ids", [None])[0] for a in anns if a.anchor.get("word_ids")]
+    pos: dict[str, tuple[float, float]] = {}
+    if first_ids:
+        rows = await session.execute(
+            select(Word.id, Zone.order_index, Word.order_index)
+            .join(Zone, Zone.id == Word.zone_id)
+            .where(Word.id.in_(first_ids))
+        )
+        pos = {wid: (zo, wo) for wid, zo, wo in rows}
+
+    def key(a: Annotation) -> tuple[float, float, float]:
+        wid = (a.anchor.get("word_ids") or [None])[0]
+        if wid in pos:
+            return (a.page_index, *pos[wid])
+        point = a.anchor.get("point") or (a.anchor.get("rects") or [[0, 0]])[0]
+        return (a.page_index, float("inf"), float(point[1]))
+
+    return key
+
+
 async def study_outline(
     session: AsyncSession,
     document_id: str,
@@ -229,20 +252,7 @@ async def study_outline(
         q = q.where(Annotation.color_key.in_(colors))
     anns = list(await session.scalars(q))
 
-    # Position of each annotation's first word, for reading-order sorting.
-    first_ids = [a.anchor.get("word_ids", [None])[0] for a in anns if a.anchor.get("word_ids")]
-    pos: dict[str, tuple[int, int]] = {}
-    if first_ids:
-        rows = await session.execute(
-            select(Word.id, Zone.order_index, Word.order_index)
-            .join(Zone, Zone.id == Word.zone_id)
-            .where(Word.id.in_(first_ids))
-        )
-        pos = {wid: (zo, wo) for wid, zo, wo in rows}
-
-    def key(a: Annotation):
-        wid = (a.anchor.get("word_ids") or [None])[0]
-        return (a.page_index, *pos.get(wid, (0, 0)))
+    key = await reading_order_key(session, anns)
 
     palette = {c.key: c for c in await session.scalars(select(HighlightColor))}
     groups: dict[str | None, list[Annotation]] = defaultdict(list)

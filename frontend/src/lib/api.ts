@@ -366,3 +366,115 @@ export const annotationsApi = {
   updateColor: (key: string, patch: { label?: string; color?: string }) =>
     request<HighlightColor>(`/highlight-colors/${key}`, json("PATCH", patch)),
 };
+
+// ------------------------------------------------------------------- study tools
+
+export interface LookupResult {
+  term: string;
+  language: string;
+  syllables: string[];
+  phonetic: string | null;
+  simple_definition: string | null;
+  definitions: { pos: string; text: string; examples: string[] }[];
+  synonyms: string[];
+  translation: string | null;
+  translation_language: string | null;
+  icon: string | null;
+  sources: string[];
+  notice: string | null;
+}
+
+export interface ReferenceStatus {
+  syllables: boolean;
+  phonetic: boolean;
+  wordnet: boolean;
+  wordnet_reason: string | null;
+  cloud: boolean;
+}
+
+export interface CalcResult {
+  value: number | null;
+  display: string;
+  spoken: string;
+  expression_spoken: string;
+  error: string | null;
+}
+
+export interface CornellRow {
+  id: string;
+  cue: string;
+  note: string;
+  source: { annotation_id?: string; page_index?: number } | null;
+}
+
+export interface CornellNote {
+  id: string;
+  document_id: string | null;
+  title: string;
+  rows: CornellRow[];
+  summary: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface VocabEntry {
+  id: string;
+  document_id: string | null;
+  annotation_id: string | null;
+  term: string;
+  language: string;
+  definition: string | null;
+  translation: string | null;
+  translation_language: string | null;
+  syllables: string[];
+  phonetic: string | null;
+  synonyms: string[];
+  icon: string | null;
+  page_index: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+const qs = (params: Record<string, string | number | boolean | null | undefined>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== null && v !== undefined && v !== "") p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : "";
+};
+
+export const studyApi = {
+  referenceStatus: () => request<ReferenceStatus>("/reference/status"),
+  lookup: (p: { term: string; language?: string; context?: string; translate_to?: string; cloud?: boolean }) =>
+    request<LookupResult>(`/reference/lookup${qs(p)}`),
+  calculate: (expression: string, language = "en") =>
+    request<CalcResult>("/calculator/evaluate", json("POST", { expression, language })),
+
+  cornellList: (documentId?: string) => request<CornellNote[]>(`/cornell${qs({ document_id: documentId })}`),
+  cornellCreate: (body: { document_id?: string | null; title?: string; from_annotations?: boolean; colors?: string[] }) =>
+    request<CornellNote>("/cornell", json("POST", body)),
+  cornell: (id: string) => request<CornellNote>(`/cornell/${id}`),
+  cornellUpdate: (id: string, patch: Partial<Pick<CornellNote, "title" | "rows" | "summary">>) =>
+    request<CornellNote>(`/cornell/${id}`, json("PATCH", patch)),
+  cornellSync: (id: string) => request<CornellNote>(`/cornell/${id}/sync`, { method: "POST" }),
+  cornellDelete: (id: string) => request<void>(`/cornell/${id}`, { method: "DELETE" }),
+  cornellExportUrl: (id: string) => `/api/cornell/${id}/export`,
+
+  vocabList: (documentId?: string) => request<VocabEntry[]>(`/vocabulary${qs({ document_id: documentId })}`),
+  vocabCreate: (body: {
+    term: string;
+    document_id?: string | null;
+    annotation_id?: string | null;
+    page_index?: number | null;
+    language?: string;
+    context?: string;
+    translate_to?: string;
+    cloud?: boolean;
+  }) => request<VocabEntry>("/vocabulary", json("POST", body)),
+  vocabFromAnnotations: (body: { document_id: string; color_key?: string; translate_to?: string; cloud?: boolean }) =>
+    request<VocabEntry[]>("/vocabulary/from-annotations", json("POST", body)),
+  vocabUpdate: (id: string, patch: Partial<Omit<VocabEntry, "id" | "created_at" | "updated_at">>) =>
+    request<VocabEntry>(`/vocabulary/${id}`, json("PATCH", patch)),
+  vocabDelete: (id: string) => request<void>(`/vocabulary/${id}`, { method: "DELETE" }),
+  vocabExportUrl: (documentId: string | undefined, format: "md" | "csv") =>
+    `/api/vocabulary/export${qs({ document_id: documentId, format })}`,
+};

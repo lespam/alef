@@ -48,6 +48,7 @@ export function SelectionPill() {
   const palette = useAnnotations((s) => s.palette);
   const annotate = useAnnotations((s) => s.annotateSelection);
   const setSelection = useAnnotations((s) => s.setSelection);
+  const lookupSelection = useAnnotations((s) => s.lookupSelection);
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   /** Move focus into the toolbar once it is positioned (hidden elements can't take focus). */
@@ -179,6 +180,9 @@ export function SelectionPill() {
         onClick={() => void annotate("bubble_note", undefined, { question_type: "essay", prompt: "Explain this passage in your own words." })}
       >
         {icon("M4 5h16v11H9l-5 4zM10 9a2 2 0 1 1 2 2v1M12 14h0")}
+      </Tool>
+      <Tool label="Look up in the dictionary" onClick={lookupSelection}>
+        {icon("M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6")}
       </Tool>
       <Tool
         label="Read selection aloud"

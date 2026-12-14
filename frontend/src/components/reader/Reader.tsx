@@ -8,7 +8,9 @@ import { AppShell } from "@/components/AppShell";
 import { Icon } from "@/components/Icon";
 import { api } from "@/lib/api";
 import { openPdf } from "@/lib/pdf";
+import { StudyPanel } from "@/components/study/StudyPanel";
 import { useAnnotations, type PlaceTool } from "@/lib/stores/annotations";
+import { useStudy } from "@/lib/stores/study";
 import { usePreferences } from "@/lib/stores/preferences";
 import { useReader } from "@/lib/stores/reader";
 import { readAloud } from "@/lib/tts/controller";
@@ -20,6 +22,7 @@ import { PdfPage } from "./PdfPage";
 import { PlayerBar } from "./PlayerBar";
 import { ReflowView } from "./ReflowView";
 import { SelectionPill } from "./SelectionPill";
+import { WordLookup } from "./WordLookup";
 import { ZonePanel } from "./ZonePanel";
 
 function Segmented<T extends string>({
@@ -70,6 +73,7 @@ export function Reader({ documentId }: { documentId: string }) {
 
   useEffect(() => {
     void useAnnotations.getState().load(documentId);
+    void useStudy.getState().load(documentId);
   }, [documentId]);
 
   // Esc cancels a placement tool.
@@ -203,7 +207,10 @@ export function Reader({ documentId }: { documentId: string }) {
       inspectorTabs={
         r.editMode
           ? [{ id: "zones", label: "Zones", content: <ZonePanel /> }]
-          : [{ id: "notes", label: "Notes", content: <NotesPanel /> }]
+          : [
+              { id: "notes", label: "Notes", content: <NotesPanel /> },
+              { id: "study", label: "Study", content: <StudyPanel /> },
+            ]
       }
     >
       {focusStrip && !r.editMode && <FocusStrip />}
@@ -251,6 +258,7 @@ export function Reader({ documentId }: { documentId: string }) {
         <>
           <SelectionPill />
           <AnnotationEditor />
+          <WordLookup />
         </>
       )}
     </AppShell>

@@ -17,6 +17,16 @@ import { useReader } from "@/lib/stores/reader";
 /** Point-placed tools: the next click on a page drops one of these. */
 export type PlaceTool = "sticky_note" | "text_box" | "voice_note";
 
+export interface LookupRequest {
+  term: string;
+  /** The sentence around the term, to pick the right sense. */
+  context: string;
+  pageIndex: number | null;
+  annotationId?: string | null;
+  /** Screen rect to anchor the popover (client coordinates). */
+  anchor: { left: number; top: number; bottom: number } | null;
+}
+
 export interface WordSelection {
   pageIndex: number;
   /** In reading order. */
@@ -34,6 +44,10 @@ interface AnnotationState {
   error: string | null;
   /** Polite live-region text after an action. */
   announcement: string;
+  lookup: LookupRequest | null;
+  openLookup: (l: LookupRequest | null) => void;
+  /** Look up the current selection (term + sentence context). */
+  lookupSelection: () => void;
 
   load: (documentId: string) => Promise<void>;
   setSelection: (s: WordSelection | null) => void;
@@ -72,9 +86,36 @@ export const useAnnotations = create<AnnotationState>()((set, get) => ({
   editing: null,
   error: null,
   announcement: "",
+  lookup: null,
+  openLookup: (lookup) => set({ lookup }),
+  lookupSelection: () => {
+    const sel = get().selection;
+    if (!sel) return;
+    const idx = indexWords(useReader.getState().layouts);
+    const refs = sel.wordIds.map((id) => idx.get(id)).filter((r): r is NonNullable<typeof r> => !!r);
+    if (!refs.length) return;
+    const term = refs
+      .slice(0, 6)
+      .map((r) => r.word.text)
+      .join(" ");
+    const first = refs[0];
+    const context = first.zone.words
+      .filter((w) => w.sentence_index === first.word.sentence_index)
+      .map((w) => w.text)
+      .join(" ");
+    const r = document.querySelector("[data-sel-end]")?.getBoundingClientRect();
+    set({
+      lookup: {
+        term,
+        context,
+        pageIndex: sel.pageIndex,
+        anchor: r ? { left: r.left, top: r.top, bottom: r.bottom } : null,
+      },
+    });
+  },
 
   load: async (documentId) => {
-    set({ documentId, items: [], selection: null, placeTool: null, editing: null, error: null });
+    set({ documentId, items: [], selection: null, placeTool: null, editing: null, error: null, lookup: null });
     try {
       const [items, palette] = await Promise.all([
         annotationsApi.list(documentId),
@@ -104,12 +145,13 @@ export const useAnnotations = create<AnnotationState>()((set, get) => ({
       });
       set((s) => ({
         items: [...s.items, a],
-        selection: null,
+        // Keep a selection the reader made while this request was in flight.
+        selection: s.selection === selection ? null : s.selection,
         announcement: `${TYPE_LABEL[type]} added`,
         // Notes with content open their editor right away.
         editing: type === "footnote" || type === "bubble_note" ? a.id : s.editing,
       }));
-      window.getSelection()?.removeAllRanges();
+      if (get().selection === null) window.getSelection()?.removeAllRanges();
       return a;
     } catch (e) {
       set({ error: errText(e) });

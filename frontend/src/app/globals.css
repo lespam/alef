@@ -1,0 +1,107 @@
+@import "tailwindcss";
+
+/*
+ * LuminaRead design tokens.
+ * Raw values live in CSS variables so themes/overlays switch with one attribute
+ * on <html> (data-theme, data-overlay). Tailwind utilities map to the variables
+ * via @theme inline, e.g. `bg-canvas text-ink border-line`.
+ * Keep src/lib/theme.ts in sync when changing a value here.
+ */
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root,
+[data-theme="paper"] {
+  --canvas: #faf9f6;
+  --panel: #f2f0ea;
+  --elevated: #ffffff;
+  --ink: #1c1c1e;
+  /* Spec muted ink #5C5C66 is 6.3:1 (AA). Darkened to meet AAA 7:1 on every light surface/tint. */
+  --ink-muted: #4b4b54;
+  --line: #e4e1d8;
+  --accent: #2563eb;        /* fills, borders, rings (non-text, >= 3:1) */
+  --accent-text: #1e40af;   /* accent used as text: 8.3:1 on canvas */
+  --accent-ink: #ffffff;
+  --focus: #d97706;
+  --tts-sentence: rgba(37, 99, 235, 0.12);
+  --tts-word: #fde047;
+  --tts-word-ink: #1c1c1e;
+  --overlay-tint: transparent;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --canvas: #111215;
+  --panel: #181a1f;
+  --elevated: #1f2228;
+  --ink: #ececef;
+  --ink-muted: #b4b4bc;     /* 7.7:1 on elevated panels */
+  --line: #2a2d35;
+  --accent: #60a5fa;
+  --accent-text: #93c5fd;
+  --accent-ink: #0b0c0f;
+  --focus: #f59e0b;
+  --tts-sentence: rgba(96, 165, 250, 0.16);
+  /* Spec #3B82F6 cannot reach AAA with any ink (max 5.3:1); #60A5FA + near-black ink = 7.7:1. */
+  --tts-word: #60a5fa;
+  --tts-word-ink: #0b0c0f;
+  color-scheme: dark;
+}
+
+/* Irlen / visual-stress overlays tint the reading canvas only (light theme). */
+[data-overlay="cream"] { --overlay-tint: #fdf6e3; }
+[data-overlay="sage"]  { --overlay-tint: #eef5f0; }
+[data-overlay="slate"] { --overlay-tint: #eef2f7; }
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-elevated: var(--elevated);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-accent-ink: var(--accent-ink);
+  --color-focus: var(--focus);
+  --color-tts-sentence: var(--tts-sentence);
+  --color-tts-word: var(--tts-word);
+  --color-tts-word-ink: var(--tts-word-ink);
+
+  --font-ui: "Inter Variable", "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+}
+
+html,
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+
+/* Visible, high-contrast focus ring everywhere (WCAG 2.4.7 / 2.4.13). */
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Reading surface: every typographic value comes from the preferences store. */
+.reading-surface {
+  background: var(--overlay-tint);
+  font-family: var(--reader-font);
+  font-size: var(--reader-size);
+  line-height: var(--reader-leading);
+  letter-spacing: var(--reader-tracking);
+  word-spacing: var(--reader-word-spacing);
+  max-width: var(--reader-measure);
+}
+.reading-surface .bionic-lead { font-weight: 700; }
+.reading-surface .bionic-tail { font-weight: 400; opacity: 0.88; }

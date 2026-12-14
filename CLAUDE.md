@@ -1,0 +1,200 @@
+# CLAUDE.md — LuminaRead
+
+LuminaRead is a **local-first** assistive literacy, active reading, research and
+scaffolded writing app. Target: full functional parity with Kurzweil 3000, a calm
+editorial UI, a hybrid local/cloud AI copilot, and Google Drive + Obsidian connectors.
+
+Read this file before changing code. Keep it current when you change architecture,
+schema, commands or tokens.
+
+---
+
+## 1. Repository layout
+
+```
+backend/      Python 3.11+, FastAPI, async SQLAlchemy, SQLite (+FTS5)
+  app/
+    main.py       FastAPI app factory, CORS, lifespan (mkdir data dirs, init DB, seed)
+    config.py     Settings (env prefix LUMINA_), see backend/.env.example
+    db.py         Async engine, SessionLocal, init_db() (ORM tables + FTS5), get_session
+    models.py     ALL ORM models and enums (single module, see §4)
+    seed.py       Idempotent defaults: highlight palette, AI routes
+    api/          One router module per feature area, mounted under /api
+  scripts/init_db.py
+  tests/          pytest; conftest points LUMINA_DATA_DIR at a temp dir
+frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zustand
+  src/app/        Routes, layout.tsx (font imports), globals.css (design tokens)
+  src/components/ UI components (client components marked "use client")
+  src/lib/        theme.ts (tokens mirror), api.ts (typed client), stores/ (Zustand)
+extension/    Manifest V3 companion ("Read & Clip the Web"), plain ES modules, no build step
+Makefile      Single entry point for dev commands
+```
+
+The three packages are **decoupled**: they only talk over HTTP (`/api/*`).
+Never import across packages. Shared contracts are documented here and mirrored in
+`frontend/src/lib/api.ts`.
+
+## 2. Run commands
+
+| Task | Command |
+|---|---|
+| Install everything | `make install` |
+| Install ML extras (Docling, Kokoro, LiteLLM, Google) | `make install-backend EXTRAS=all` |
+| Create DB + FTS5 + seed | `make init-db` |
+| Run API (:8000) and web (:3000) | `make dev` |
+| Backend tests | `make test` (`cd backend && uv run pytest -q`) |
+| Backend lint/format | `make lint` / `cd backend && uv run ruff format .` |
+| Frontend type check | `make typecheck` |
+| Frontend build | `make build` |
+| Everything CI runs | `make check` |
+| Extension | `chrome://extensions` → Developer mode → Load unpacked → `extension/` |
+
+The Next.js dev server rewrites `/api/*` to `LUMINA_API_URL` (default
+`http://localhost:8000`), so frontend code always calls relative `/api/...`.
+
+## 3. Architecture rules
+
+1. **Local-first.** Every core flow (import, OCR, TTS, annotations, study tools,
+   writing) must work offline. Cloud AI and Drive are opt-in enhancements.
+2. **SQLite is the source of truth.** Obsidian and Drive are sync targets; they never
+   own state. Track every push/pull in `sync_records` so sync is idempotent.
+3. **Heavy deps are optional extras** (`ingest`, `tts`, `ai`, `connectors` in
+   `pyproject.toml`). Import them lazily inside the service that uses them and return
+   a clear 503 if the extra is missing. Core API must start with core deps only.
+4. **Coordinates:** all bounding boxes are PDF page space (points, origin top-left,
+   PyMuPDF convention) stored as `x0, y0, x1, y1` floats. Frontend overlay scale =
+   `renderedWidth / page.width`. Never store screen pixels.
+5. **Reading order lives in `zones.order_index`** (document-wide). The Zone Editor
+   mutates zones; it never rewrites words. Merging zones re-parents words; splitting
+   creates new zones and moves words by `order_index`.
+6. **Zone behavior:** `READ_ALOUD` (spoken), `SILENT` (shown, skipped by TTS — for
+   comprehension checks), `IGNORE` (hidden from TTS, search and RAG — headers/footers).
+7. **TTS caching:** `tts_renders` is keyed by zone + `text_sha256` + voice + speed.
+   Editing zone text invalidates by hash mismatch; do not delete renders eagerly.
+8. **Accommodation locks are enforced server-side.** The frontend hides locked tools,
+   but every gated endpoint must also check the active profile (dependency, Step 5).
+9. **Secrets** (API keys, OAuth tokens) come from env or the OS keyring, never the
+   `settings` table and never the repo. `.env`, `credentials*.json`, `token*.json`
+   are git-ignored.
+10. **No placeholder TODO stubs in core flows.** If a feature isn't built yet, don't
+    expose a dead button for it.
+11. **Accessibility is a requirement, not polish:** WCAG 2.2 AAA contrast (7:1 body
+    text), visible focus ring, full keyboard operation, `prefers-reduced-motion`,
+    ARIA labels on icon-only buttons.
+
+### Backend conventions
+- Async everywhere (`AsyncSession`, `aiosqlite`). Use the `Session` alias
+  (`Annotated[AsyncSession, Depends(get_session)]`) in routers.
+- One router per feature in `app/api/`, mounted in `main.create_app()` under `/api`.
+- Pydantic response models in `app/api/schemas.py` (`from_attributes=True`).
+- IDs are UUID4 strings. Enums are `StrEnum`, stored as strings (`native_enum=False`).
+- Ruff (line length 100) must pass. Tests use FastAPI `TestClient` with a temp DB.
+
+### Frontend conventions
+- App Router, server components by default; add `"use client"` only when needed.
+- All UI state that persists (theme, typography) lives in `usePreferences`
+  (Zustand + `persist`, key `luminaread.preferences`). Reader/TTS playback state will
+  live in separate stores under `src/lib/stores/`.
+- Style only with token utilities (`bg-canvas`, `text-ink`, `text-ink-muted`,
+  `border-line`, `bg-accent`, `text-accent-text`, `bg-tts-word`…). No raw hex in
+  components; add a token instead.
+- Fonts are self-hosted via `@fontsource` (no Google Fonts network calls).
+
+### Extension conventions
+- MV3 service worker, ES modules, no bundler. Talks only to the configured backend
+  (`chrome.storage.sync.apiBase`, default `http://localhost:8000`).
+- Backend CORS allows `chrome-extension://*` via `LUMINA_CORS_ORIGIN_REGEX`.
+
+## 4. Database schema (SQLite, `backend/app/models.py`)
+
+| Table | Purpose | Key columns |
+|---|---|---|
+| `documents` | Imported source | `id`, `title`, `author`, `language`, `source_type` (pdf/epub/docx/markdown/txt/html/image/opds/web_clip), `source_uri`, `file_path`, `sha256`, `page_count`, `status` (pending/processing/ready/failed), `meta` JSON |
+| `pages` | One per PDF page (or virtual page per section for reflowable formats) | `document_id`, `page_index` (0-based), `width`, `height` (pt), `rotation`, `image_path`, `ocr_applied` |
+| `zones` | Reading zones (Zone Editor unit) | `document_id`, `page_id`, `order_index`, `kind` (paragraph/heading/list_item/table/figure/equation/caption/page_header/page_footer/footnote/code), `behavior` (READ_ALOUD/SILENT/IGNORE), `heading_level`, `text`, `user_edited`, bbox |
+| `words` | Word boxes | `zone_id`, `order_index`, `line_index`, `sentence_index`, `char_start`, `char_end` (offsets into `zones.text`), `text`, bbox |
+| `tts_renders` | Cached audio per zone | `zone_id`, `text_sha256`, `engine`, `voice`, `lang_code`, `speed`, `audio_path`, `duration_s` |
+| `word_timings` | Kokoro token timestamps | `render_id`, `word_id` (nullable), `order_index`, `token`, `start_ts`, `end_ts` (seconds) |
+| `highlight_colors` | Semantic palette | `key` PK, `label`, `color`, `tool` (highlight/circle), `order_index`. Seeded: 6 highlight + 2 circle |
+| `annotations` | All 8 annotation kinds | `document_id`, `page_index`, `type`, `color_key`, `quoted_text`, `anchor` JSON, `body` JSON, `tags` JSON, `audio_path` |
+| `cornell_notes` | 3-column notes | `document_id`, `title`, `rows` JSON `[{id,cue,note,source:{annotation_id,page_index}}]`, `summary` |
+| `vocabulary_entries` | Vocab builder | `term`, `language`, `definition`, `translation`, `syllables`, `phonetic`, `synonyms`, `icon`, `page_index`, `annotation_id` |
+| `mind_maps` | Writing Studio | `title`, `template`, `nodes`/`edges` (React Flow JSON), `outline` JSON tree, `draft_markdown`, `topic_words` |
+| `citations` | APA/MLA/BibTeX source | `document_id`, `csl` (CSL-JSON), `bibtex_key` |
+| `accommodation_profiles` | Exam/focus locks | `name`, `password_hash` (hashlib.scrypt), `locked_features` JSON, `time_limit_minutes`, `is_active`, `activated_at`, `reader_prefs` |
+| `ai_routes` | Per-task model routing | `task` PK, `provider` (ollama/gemini/anthropic/openai), `model`, `params` |
+| `zone_embeddings` | RAG vectors | `zone_id` PK, `model`, `dim`, `vector` (float32 bytes), `text_sha256` |
+| `sync_records` | Connector bookkeeping | `connector` (obsidian/google_drive), `entity_type`, `entity_id`, `remote_id`, `remote_path`, `content_sha256`, `remote_modified_at`, `synced_at` |
+| `settings` | Non-secret key/value prefs | `key`, `value` JSON |
+| `zone_fts` | **FTS5 virtual table** (created in `db.init_db`) | `text`, `zone_id`, `document_id`, `page_index` (unindexed) |
+
+Cascade: deleting a document removes pages → zones → words → renders → timings,
+plus annotations. Study artifacts (`cornell_notes`, `vocabulary_entries`) keep their
+row and set `document_id` to NULL.
+
+### Annotation `anchor` and `body` shapes
+```jsonc
+anchor: { "rects": [[x0,y0,x1,y1]], "word_ids": ["…"], "point": [x,y] }
+highlight / circle / strike: body = {}                      // color via color_key
+sticky_note:  body = { "text": "…", "color": "#…", "collapsed": false }
+text_box:     body = { "text": "…", "font_size": 14 }       // anchor.rects[0] = box
+bubble_note:  body = { "question_type": "multiple_choice|true_false|matching|short_answer|essay",
+                       "prompt": "…", "choices": ["…"], "answer": …, "pairs": [["a","b"]] }
+footnote:     body = { "text": "…markdown…", "citation_id": "…" }
+voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in audio_path
+```
+
+### Migrations
+Step 1 uses `Base.metadata.create_all` (`make init-db`, also run on API startup).
+Introduce Alembic before the first schema change that must preserve user data.
+
+## 5. API surface
+
+Implemented:
+- `GET /api/health` → `{status, version, fts5}`
+- `GET /api/documents`, `GET /api/documents/{id}`
+- `GET /api/highlight-colors`
+
+Planned (by step): `POST /api/documents/import`, `GET /api/documents/{id}/pages/{n}`,
+zone CRUD + `POST /api/zones/merge|split|reorder` (Step 2); `POST /api/tts/synthesize`
+→ audio URL + `[{word_id, token, start_ts, end_ts}]`, `POST /api/tts/export` (Step 3);
+annotations, cornell, vocab, mind maps, citations (Step 4); `/api/ai/*`,
+`/api/connectors/obsidian|gdrive/*`, `/api/profiles/*` (Step 5).
+
+## 6. Design system
+
+Tokens live in `frontend/src/app/globals.css` (CSS variables + Tailwind `@theme inline`)
+and are mirrored in `frontend/src/lib/theme.ts`. `<html data-theme="paper|dark"
+data-overlay="none|cream|sage|slate">` is driven by `ThemeSync` from the store.
+
+| Token | Warm Paper | Night | Note |
+|---|---|---|---|
+| canvas | `#FAF9F6` | `#111215` | |
+| panel | `#F2F0EA` | `#181A1F` | |
+| ink | `#1C1C1E` | `#ECECEF` | 16:1 |
+| ink-muted | `#4B4B54` | `#B4B4BC` | spec `#5C5C66` was 6.3:1, darkened for AAA |
+| accent (fills) | `#2563EB` | `#60A5FA` | Cobalt; non-text use |
+| accent-text | `#1E40AF` | `#93C5FD` | accent as text, ≥7:1 |
+| focus | `#D97706` | `#F59E0B` | Amber focus ring |
+| tts-sentence | `rgba(37,99,235,.12)` | `rgba(96,165,250,.16)` | |
+| tts-word | `#FDE047` | `#60A5FA` | spec dark `#3B82F6` max 5.3:1; lightened for AAA |
+
+Irlen overlays (light theme only): Soft Cream `#FDF6E3`, Sage Mist `#EEF5F0`,
+Powder Slate `#EEF2F7` — applied as `.reading-surface` background.
+
+Typography: UI = Inter (fallback Plus Jakarta Sans); reading = Newsreader, Literata,
+Lexend, Atkinson Hyperlegible, OpenDyslexic, Inter; code/math = JetBrains Mono.
+Live controls (ranges in `TYPE_RANGES`): size 14–40px, line height 1.2–2.2×,
+tracking −0.02–0.2em, word spacing 0–0.6em, measure 40–100ch, Bionic toggle.
+Reading surfaces must use the `.reading-surface` class so these apply.
+
+Layout: collapsible left rail (Library, Bookmarks, Extracted Notes, Mind Maps,
+Writing Studio) → top bar → main canvas → toggleable right Inspector drawer.
+
+## 7. Build plan & status
+
+- [x] **Step 1** Scaffold, `CLAUDE.md`, DB schema + FTS5, theme tokens, fonts, shell, extension skeleton
+- [ ] **Step 2** Docling + PyMuPDF ingestion, page images, word boxes, zones; PDF.js + SVG overlay reader; Zone Editor
+- [ ] **Step 3** Kokoro TTS + word timestamps, `/api/tts/*`, 60fps dual-color sync, Magnified Focus Strip, MP3 export
+- [ ] **Step 4** 5 annotation types + highlighters, Cornell notes, Vocabulary Builder, Talking Calculator, React Flow mind map → outline → split-screen draft, word prediction
+- [ ] **Step 5** LiteLLM/LangGraph routing, RAG, Obsidian exporter, Google Drive OAuth sync, accommodation locks, `docker-compose.yml`

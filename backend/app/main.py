@@ -1,0 +1,42 @@
+"""FastAPI entrypoint. Run with ``uv run uvicorn app.main:app --reload --port 8000``."""
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app import __version__
+from app.api import health, library
+from app.config import get_settings
+from app.db import SessionLocal, init_db
+from app.seed import seed_defaults
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    settings = get_settings()
+    for d in (settings.data_dir, settings.documents_dir, settings.audio_dir):
+        d.mkdir(parents=True, exist_ok=True)
+    await init_db()
+    async with SessionLocal() as session:
+        await seed_defaults(session)
+    yield
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    app = FastAPI(title="LuminaRead API", version=__version__, lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_origin_regex=settings.cors_origin_regex,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    app.include_router(health.router, prefix="/api")
+    app.include_router(library.router, prefix="/api")
+    return app
+
+
+app = create_app()

@@ -7,6 +7,9 @@ import pytest
 _tmp = tempfile.mkdtemp(prefix="lumina-test-")
 os.environ["LUMINA_DATA_DIR"] = _tmp
 os.environ["LUMINA_DATABASE_URL"] = f"sqlite+aiosqlite:///{_tmp}/test.db"
+# Tests never use real API keys from the developer's environment.
+for _name in [k for k in os.environ if k.startswith("LUMINA_") and k.endswith("_API_KEY")]:
+    del os.environ[_name]
 
 
 @pytest.fixture

@@ -30,6 +30,8 @@ backend/      Python 3.11+, FastAPI, async SQLAlchemy, SQLite (+FTS5)
       ingest.py         store upload → convert to PDF → layout → persist → FTS
       zones.py          Zone Editor ops (draw, resize/move, merge, split, reorder, delete)
       search_index.py   zone_fts maintenance + safe FTS5 search
+      annotations.py    body models per type, anchor resolution (word_ids → rects + quoted
+                        text), bubble grading, study-outline extraction
       secrets.py        API keys: env → OS keyring → data/secrets.json (0600); never in DB
       tts/              base (engine protocol), kokoro_engine, gemini_engine (Interactions
                         API), timing (token↔word alignment / estimation), audio (WAV, pitch,
@@ -42,11 +44,14 @@ frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zu
   src/components/ UI components (client components marked "use client")
     library/        LibraryView (upload, list, delete)
     reader/         Reader, PdfPage (PDF.js canvas), ZoneOverlay (SVG editor), ZonePanel,
-                    ReflowView, TtsHighlight, FocusStrip, PlayerBar, VoiceSelect
+                    ReflowView, TtsHighlight (click-to-read + drag-select), FocusStrip,
+                    PlayerBar, VoiceSelect, AnnotationLayer (marks SVG + note markers),
+                    SelectionPill, AnnotationEditor (popover per type), NotesPanel
     settings/       VoiceSettings (Gemini key, engines, default voice)
   src/lib/        theme.ts (tokens mirror), api.ts (typed client), pdf.ts (lazy PDF.js),
                   stores/ (preferences = persisted prefs incl. TTS, reader = document/zone
-                  state, tts = live playback), tts/ (controller.ts, units.ts)
+                  state, tts = live playback, annotations = notes + word selection +
+                  placement tool), tts/ (controller.ts, units.ts)
 extension/    Manifest V3 companion ("Read & Clip the Web"), plain ES modules, no build step
 Makefile      Single entry point for dev commands
 ```
@@ -198,11 +203,29 @@ voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in au
   (`timing.align`, handles "1990" → "nineteen ninety"). Gemini has no timestamps, so timings
   are estimated over the voiced span (`timings_estimated = true`; UI says "approximate").
 - Reading modes: continuous, self-paced (pause at unit boundary: word, phrase, line,
-  sentence, paragraph, section), word-by-word (auto pause between words). Highlight-only
-  unit arrives with annotations in Step 4.
+  sentence, paragraph, section), word-by-word (auto pause between words). Highlights-only
+  and selection reading: see Annotations below.
 - Gemini uses `POST /v1beta/interactions` with `x-goog-api-key`, model from
   `settings["tts"].gemini_model` (default `gemini-3.8-flash-tts`). A key Google rejects is not
   saved; if Google is unreachable the key is saved and checked on first use.
+
+### Annotations (Step 4a)
+- Text-anchored types (highlight, circle, strike, bubble_note, footnote) send only
+  `anchor.word_ids`; the server orders them, derives one rect per line and `quoted_text`.
+  Clients never send quoted text. Sticky and voice notes need `anchor.point`; text boxes
+  need `anchor.rects[0]` (normalized). Highlight and circle require a palette `color_key`.
+- `PATCH` merges `body` keys (so a partial edit never wipes other fields) and re-resolves
+  a new anchor. Voice audio: `data/audio/notes/{id}.{ext}`, ≤ 50 MB, mime kept in body.
+- Bubble grading: MC = index, TF = bool, short answer = any accepted answer after
+  lowercasing and trimming final punctuation, matching = every pair. Essays aren't graded.
+- Study outline groups by palette order (uncolored kinds are skipped) and sorts by page,
+  zone `order_index`, word `order_index`.
+- UI: drag across words on a PDF page (or select text in Reflow) → selection pill.
+  Keyboard: Alt+S selects the sentence being read and focuses the pill; arrows move in
+  the pill; Esc clears. Sticky / text box / voice: top-bar tool, then click the page.
+- TTS "read selection" and "read highlights aloud" use ranged queue items
+  (`readAloud.startRanges`): each plays the zone's cached audio from the first word and
+  stops after the last word's `end_ts`. Ranges may include Silent zones (explicit choice).
 
 ### Migrations
 Step 1 uses `Base.metadata.create_all` (`make init-db`, also run on API startup).
@@ -231,8 +254,13 @@ Implemented:
 - `GET /api/settings/keys`, `PUT|DELETE /api/settings/keys/{name}`,
   `POST /api/settings/keys/{name}/test`, `GET|PUT /api/settings/tts`
 
+- `GET /api/documents/{id}/annotations?page=&type=`, `POST /api/annotations`,
+  `PATCH|DELETE /api/annotations/{id}`, `POST|GET /api/annotations/{id}/audio`,
+  `POST /api/annotations/{id}/check` {response}, `GET /api/documents/{id}/study-outline?color=`,
+  `PATCH /api/highlight-colors/{key}` {label?, color?}
+
 Planned (by step): OPDS/Bookshare feed import (Step 5 with connectors);
-annotations, cornell, vocab, mind maps, citations (Step 4); `/api/ai/*`,
+cornell, vocab, mind maps, citations (Step 4b/4c); `/api/ai/*`,
 `/api/connectors/obsidian|gdrive/*`, `/api/profiles/*` (Step 5).
 
 ## 6. Design system
@@ -253,6 +281,9 @@ data-overlay="none|cream|sage|slate">` is driven by `ThemeSync` from the store.
 | tts-sentence | `rgba(37,99,235,.12)` | `rgba(96,165,250,.16)` | |
 | tts-word | `#FDE047` | `#60A5FA` | spec dark `#3B82F6` max 5.3:1; lightened for AAA |
 | tts-word-on-page / tts-sentence-on-page | `#FDE047` / `rgba(37,99,235,.14)` | same | PDF pages are white in every theme; drawn with `mix-blend-mode: multiply` |
+| selection / selection-on-page | `rgba(37,99,235,.22)` / `.28` | `rgba(96,165,250,.3)` / same | word selection wash |
+| annot-strike | `#B91C1C` | same | strikethrough line (non-text) |
+| note-yellow…purple, note-ink | pastel papers + `#1C1C1E` | same | sticky notes; ink ≥ 13:1 on every paper |
 | zone-read / zone-silent / zone-ignore | `#2563EB` / `#B45309` / `#6B6B75` | `#60A5FA` / `#F59E0B` / `#8B8B95` | Zone Editor strokes; behavior also shown by dash pattern |
 
 Irlen overlays (light theme only): Soft Cream `#FDF6E3`, Sage Mist `#EEF5F0`,
@@ -272,5 +303,8 @@ Writing Studio) → top bar → main canvas → toggleable right Inspector drawe
 - [x] **Step 1** Scaffold, `CLAUDE.md`, DB schema + FTS5, theme tokens, fonts, shell, extension skeleton
 - [x] **Step 2** Docling + PyMuPDF ingestion, page images, word boxes, zones; PDF.js + SVG overlay reader; Zone Editor
 - [x] **Step 3** Kokoro TTS + word timestamps, `/api/tts/*`, 60fps dual-color sync, Magnified Focus Strip, MP3 export; Gemini voices + key settings
-- [ ] **Step 4** 5 annotation types + highlighters, Cornell notes, Vocabulary Builder, Talking Calculator, React Flow mind map → outline → split-screen draft, word prediction
+- [ ] **Step 4** split in three blocks:
+  - [x] **4a** 8 annotation kinds, 6 semantic highlighters + 2 circles, bubble quizzes, voice notes, Notes panel, study-outline extraction, read highlights / selection aloud
+  - [ ] **4b** Cornell notes, Vocabulary Builder, reference/translation, Talking Calculator
+  - [ ] **4c** React Flow mind map → outline → split-screen draft, word prediction, citations
 - [ ] **Step 5** LiteLLM/LangGraph routing, RAG, Obsidian exporter, Google Drive OAuth sync, accommodation locks, `docker-compose.yml`

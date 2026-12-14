@@ -22,7 +22,8 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
       <button
         type="button"
         onClick={() => set("inspectorOpen", !inspectorOpen)}
-        aria-label="Toggle reading settings"
+        aria-label="Toggle side panel"
+        title="Notes and reading settings"
         aria-pressed={inspectorOpen}
         className="rounded-md p-2 text-ink-muted hover:bg-panel hover:text-ink aria-pressed:bg-panel aria-pressed:text-ink"
       >

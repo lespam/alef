@@ -56,3 +56,13 @@ export const TYPE_RANGES = {
   wordSpacingEm: { min: 0, max: 0.6, step: 0.02 },
   measureCh: { min: 40, max: 100, step: 2 },
 } as const;
+
+/** Sticky-note papers (tokens in globals.css). Classes are literal so Tailwind keeps them. */
+export const NOTE_COLORS = {
+  yellow: { label: "Yellow", bg: "bg-note-yellow", fill: "var(--note-yellow)" },
+  pink: { label: "Pink", bg: "bg-note-pink", fill: "var(--note-pink)" },
+  blue: { label: "Blue", bg: "bg-note-blue", fill: "var(--note-blue)" },
+  green: { label: "Green", bg: "bg-note-green", fill: "var(--note-green)" },
+  orange: { label: "Orange", bg: "bg-note-orange", fill: "var(--note-orange)" },
+  purple: { label: "Purple", bg: "bg-note-purple", fill: "var(--note-purple)" },
+} as const;

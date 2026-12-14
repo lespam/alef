@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import health, library, tts, zones
+from app.api import annotations, health, library, tts, zones
 from app.api import settings as settings_api
 from app.config import get_settings
 from app.db import SessionLocal, init_db
@@ -39,6 +39,7 @@ def create_app() -> FastAPI:
     app.include_router(library.router, prefix="/api")
     app.include_router(zones.router, prefix="/api")
     app.include_router(tts.router, prefix="/api")
+    app.include_router(annotations.router, prefix="/api")
     app.include_router(settings_api.router, prefix="/api")
     return app
 

@@ -34,6 +34,17 @@
   --zone-read: #2563eb;
   --zone-silent: #b45309;
   --zone-ignore: #6b6b75;
+  /* Annotations. Sticky-note papers are light in both themes and always use --note-ink (>= 13:1). */
+  --selection-on-page: rgba(37, 99, 235, 0.28);
+  --selection: rgba(37, 99, 235, 0.22);
+  --annot-strike: #b91c1c;
+  --note-ink: #1c1c1e;
+  --note-yellow: #fef08a;
+  --note-pink: #fbcfe8;
+  --note-blue: #bfdbfe;
+  --note-green: #bbf7d0;
+  --note-orange: #fed7aa;
+  --note-purple: #ddd6fe;
   color-scheme: light;
 }
 
@@ -55,6 +66,7 @@
   --zone-read: #60a5fa;
   --zone-silent: #f59e0b;
   --zone-ignore: #8b8b95;
+  --selection: rgba(96, 165, 250, 0.3);
   color-scheme: dark;
 }
 
@@ -80,6 +92,15 @@
   --color-zone-read: var(--zone-read);
   --color-zone-silent: var(--zone-silent);
   --color-zone-ignore: var(--zone-ignore);
+  --color-selection: var(--selection);
+  --color-annot-strike: var(--annot-strike);
+  --color-note-ink: var(--note-ink);
+  --color-note-yellow: var(--note-yellow);
+  --color-note-pink: var(--note-pink);
+  --color-note-blue: var(--note-blue);
+  --color-note-green: var(--note-green);
+  --color-note-orange: var(--note-orange);
+  --color-note-purple: var(--note-purple);
 
   --font-ui: "Inter Variable", "Plus Jakarta Sans Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;

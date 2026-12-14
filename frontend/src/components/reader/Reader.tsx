@@ -8,14 +8,18 @@ import { AppShell } from "@/components/AppShell";
 import { Icon } from "@/components/Icon";
 import { api } from "@/lib/api";
 import { openPdf } from "@/lib/pdf";
+import { useAnnotations, type PlaceTool } from "@/lib/stores/annotations";
 import { usePreferences } from "@/lib/stores/preferences";
 import { useReader } from "@/lib/stores/reader";
 import { readAloud } from "@/lib/tts/controller";
 
+import { AnnotationEditor } from "./AnnotationEditor";
 import { FocusStrip } from "./FocusStrip";
+import { NotesPanel } from "./NotesPanel";
 import { PdfPage } from "./PdfPage";
 import { PlayerBar } from "./PlayerBar";
 import { ReflowView } from "./ReflowView";
+import { SelectionPill } from "./SelectionPill";
 import { ZonePanel } from "./ZonePanel";
 
 function Segmented<T extends string>({
@@ -50,12 +54,31 @@ function Segmented<T extends string>({
   );
 }
 
+const PLACE_TOOLS: { id: PlaceTool; label: string; d: string }[] = [
+  { id: "sticky_note", label: "Sticky note", d: "M5 4h14v11l-5 5H5zM14 20v-5h5" },
+  { id: "text_box", label: "Text box", d: "M4 6h16v12H4zM8 10h8M8 14h5" },
+  { id: "voice_note", label: "Voice note", d: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" },
+];
+
 export function Reader({ documentId }: { documentId: string }) {
   const r = useReader();
   const setPref = usePreferences((s) => s.set);
   const focusStrip = usePreferences((s) => s.focusStrip);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const notes = useAnnotations();
+
+  useEffect(() => {
+    void useAnnotations.getState().load(documentId);
+  }, [documentId]);
+
+  // Esc cancels a placement tool.
+  useEffect(() => {
+    if (!notes.placeTool) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && notes.setPlaceTool(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [notes.placeTool]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     readAloud.reset();
@@ -81,7 +104,11 @@ export function Reader({ documentId }: { documentId: string }) {
 
   const toggleEdit = () => {
     const on = !r.editMode;
-    if (on) readAloud.pause();
+    if (on) {
+      readAloud.pause();
+      notes.setPlaceTool(null);
+      notes.openEditor(null);
+    }
     r.setEditMode(on);
     if (on) setPref("inspectorOpen", true);
   };
@@ -109,6 +136,27 @@ export function Reader({ documentId }: { documentId: string }) {
           />
           {r.viewMode === "page" && (
             <>
+              {!r.editMode && (
+                <div role="group" aria-label="Place a note" className="ml-2 flex items-center gap-0.5">
+                  {PLACE_TOOLS.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      aria-pressed={notes.placeTool === t.id}
+                      aria-label={`${t.label}: click on the page to place it`}
+                      title={`${t.label} (click on the page to place it; Esc cancels)`}
+                      onClick={() => notes.setPlaceTool(notes.placeTool === t.id ? null : t.id)}
+                      className={`grid size-8 place-items-center rounded-md ${
+                        notes.placeTool === t.id ? "bg-accent text-accent-ink" : "text-ink-muted hover:bg-panel hover:text-ink"
+                      }`}
+                    >
+                      <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                        <path d={t.d} />
+                      </svg>
+                    </button>
+                  ))}
+                </div>
+              )}
               <button
                 type="button"
                 onClick={toggleEdit}
@@ -152,12 +200,29 @@ export function Reader({ documentId }: { documentId: string }) {
   return (
     <AppShell
       toolbar={toolbar}
-      inspectorTabs={r.editMode ? [{ id: "zones", label: "Zones", content: <ZonePanel /> }] : []}
+      inspectorTabs={
+        r.editMode
+          ? [{ id: "zones", label: "Zones", content: <ZonePanel /> }]
+          : [{ id: "notes", label: "Notes", content: <NotesPanel /> }]
+      }
     >
       {focusStrip && !r.editMode && <FocusStrip />}
       <div className="sr-only" role="status" aria-live="polite">
-        {r.announcement}
+        {r.announcement} {notes.announcement}
       </div>
+      {notes.placeTool && (
+        <p role="status" className="sticky top-2 z-30 mx-auto mt-2 w-fit rounded-full bg-ink px-4 py-1.5 text-sm text-canvas shadow">
+          Click on a page to place the {PLACE_TOOLS.find((t) => t.id === notes.placeTool)?.label.toLowerCase()}. Esc cancels.
+        </p>
+      )}
+      {notes.error && (
+        <div role="alert" className="mx-auto mt-4 flex max-w-2xl items-start gap-3 rounded-lg border border-focus bg-elevated px-4 py-3 text-sm">
+          <span className="flex-1">{notes.error}</span>
+          <button type="button" onClick={notes.clearError} className="text-ink-muted hover:text-ink">
+            Dismiss
+          </button>
+        </div>
+      )}
       {(r.error || pdfError) && (
         <div role="alert" className="mx-auto mt-4 flex max-w-2xl items-start gap-3 rounded-lg border border-focus bg-elevated px-4 py-3 text-sm">
           <span className="flex-1">{r.error ?? pdfError}</span>
@@ -182,6 +247,12 @@ export function Reader({ documentId }: { documentId: string }) {
         </div>
       )}
       {r.doc && !r.editMode && <PlayerBar />}
+      {!r.editMode && (
+        <>
+          <SelectionPill />
+          <AnnotationEditor />
+        </>
+      )}
     </AppShell>
   );
 }

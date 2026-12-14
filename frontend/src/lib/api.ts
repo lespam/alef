@@ -261,3 +261,108 @@ export const settingsApi = {
   tts: () => request<TTSPrefs>("/settings/tts"),
   putTts: (prefs: Partial<TTSPrefs>) => request<TTSPrefs>("/settings/tts", json("PUT", prefs)),
 };
+
+// ------------------------------------------------------------------- annotations
+
+export type AnnotationType =
+  | "highlight"
+  | "circle"
+  | "strike"
+  | "sticky_note"
+  | "text_box"
+  | "bubble_note"
+  | "footnote"
+  | "voice_note";
+
+export type QuestionType = "multiple_choice" | "true_false" | "matching" | "short_answer" | "essay";
+export type NoteColor = "yellow" | "pink" | "blue" | "green" | "orange" | "purple";
+
+export interface Anchor {
+  rects: BBox[];
+  word_ids: string[];
+  point?: [number, number];
+}
+
+export interface BubbleBody {
+  question_type: QuestionType;
+  prompt: string;
+  choices: string[];
+  answer: number | boolean | string[] | null;
+  pairs: [string, string][];
+  explanation: string;
+}
+
+export interface Annotation {
+  id: string;
+  document_id: string;
+  page_index: number;
+  type: AnnotationType;
+  color_key: string | null;
+  quoted_text: string | null;
+  anchor: Anchor;
+  // Shape depends on `type`; see CLAUDE.md §4.
+  body: Record<string, unknown>;
+  tags: string[];
+  has_audio: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface HighlightColor {
+  key: string;
+  label: string;
+  color: string;
+  tool: "highlight" | "circle";
+  order_index: number;
+}
+
+export interface StudyOutline {
+  document_id: string;
+  title: string;
+  groups: {
+    color_key: string | null;
+    label: string;
+    color: string | null;
+    items: { annotation_id: string; page_index: number; text: string; note: string; type: string }[];
+  }[];
+  markdown: string;
+}
+
+export interface NewAnnotation {
+  document_id: string;
+  page_index: number;
+  type: AnnotationType;
+  color_key?: string | null;
+  anchor: Partial<Anchor>;
+  body?: Record<string, unknown>;
+}
+
+export const annotationsApi = {
+  list: (documentId: string) => request<Annotation[]>(`/documents/${documentId}/annotations`),
+  create: (a: NewAnnotation) => request<Annotation>("/annotations", json("POST", a)),
+  update: (id: string, patch: Partial<Pick<Annotation, "color_key" | "body" | "tags">> & { anchor?: Partial<Anchor> }) =>
+    request<Annotation>(`/annotations/${id}`, json("PATCH", patch)),
+  remove: (id: string) => request<void>(`/annotations/${id}`, { method: "DELETE" }),
+  uploadAudio: (id: string, blob: Blob, durationS: number) => {
+    const form = new FormData();
+    const ext = blob.type.includes("ogg") ? "ogg" : blob.type.includes("mp4") ? "m4a" : "webm";
+    form.append("file", blob, `note.${ext}`);
+    return request<Annotation>(`/annotations/${id}/audio?duration_s=${durationS.toFixed(2)}`, {
+      method: "POST",
+      body: form,
+    });
+  },
+  audioUrl: (id: string, version: string) => `/api/annotations/${id}/audio?v=${encodeURIComponent(version)}`,
+  check: (id: string, response: unknown) =>
+    request<{ graded: boolean; correct: boolean | null; explanation: string | null }>(
+      `/annotations/${id}/check`,
+      json("POST", { response }),
+    ),
+  outline: (documentId: string, colors: string[] = []) => {
+    const q = colors.map((c) => `color=${encodeURIComponent(c)}`).join("&");
+    return request<StudyOutline>(`/documents/${documentId}/study-outline${q ? `?${q}` : ""}`);
+  },
+  colors: () => request<HighlightColor[]>("/highlight-colors"),
+  updateColor: (key: string, patch: { label?: string; color?: string }) =>
+    request<HighlightColor>(`/highlight-colors/${key}`, json("PATCH", patch)),
+};

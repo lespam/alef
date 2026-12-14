@@ -15,6 +15,8 @@ export interface TtsState {
   line: number | null;
   estimated: boolean;
   error: string | null;
+  /** What is being read: the whole document, a selection, or highlights only. */
+  scope: "document" | "selection" | "highlights";
 }
 
 export const useTts = create<TtsState>()(() => ({
@@ -25,4 +27,5 @@ export const useTts = create<TtsState>()(() => ({
   line: null,
   estimated: false,
   error: null,
+  scope: "document",
 }));

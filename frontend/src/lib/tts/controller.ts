@@ -11,11 +11,19 @@
  */
 
 import { ttsApi, type Synthesis, type Zone } from "@/lib/api";
+import type { WordRange } from "@/lib/stores/annotations";
 import { usePreferences } from "@/lib/stores/preferences";
 import { useReader } from "@/lib/stores/reader";
 import { useTts } from "@/lib/stores/tts";
 
 import { boundaryAfter } from "./units";
+
+/** A zone to read, optionally only words [from, to] (selection / highlights-only). */
+interface Item {
+  zone: Zone;
+  from?: number;
+  to?: number;
+}
 
 interface Loaded {
   zone: Zone;
@@ -32,7 +40,9 @@ function pitchFactor(semitones: number) {
 
 class ReadAloudController {
   private audio: HTMLAudioElement | null = null;
-  private queue: Zone[] = [];
+  private queue: Item[] = [];
+  /** Original-audio time at which the current ranged item stops. */
+  private rangeEnd = Infinity;
   private pos = -1;
   private current: Loaded | null = null;
   private cache = new Map<string, Promise<Synthesis>>();
@@ -64,12 +74,17 @@ class ReadAloudController {
   }
 
   /** Zones that are spoken, in document reading order. */
-  private buildQueue(): Zone[] {
+  private buildQueue(): Item[] {
     const { pages, layouts } = useReader.getState();
     return pages
       .flatMap((p) => layouts[p.page_index]?.zones ?? [])
       .filter((z) => z.behavior === "READ_ALOUD" && z.words.length > 0)
-      .sort((a, b) => a.order_index - b.order_index);
+      .sort((a, b) => a.order_index - b.order_index)
+      .map((zone) => ({ zone }));
+  }
+
+  private lastIndex(item: Item) {
+    return item.to ?? item.zone.words.length - 1;
   }
 
   private synth(zone: Zone): Promise<Synthesis> {
@@ -91,28 +106,49 @@ class ReadAloudController {
   async start(zoneId?: string, wordId?: string) {
     await useReader.getState().loadAllLayouts();
     this.queue = this.buildQueue();
+    useTts.setState({ scope: "document" });
     if (!this.queue.length) {
       useTts.setState({ status: "idle", error: "There is no text set to Read aloud in this document." });
       return;
     }
-    let idx = zoneId ? this.queue.findIndex((z) => z.id === zoneId) : 0;
+    let idx = zoneId ? this.queue.findIndex((it) => it.zone.id === zoneId) : 0;
     if (idx < 0) {
       // Clicked zone is Silent/Ignore: start at the next spoken zone after it.
       const all = useReader.getState().layouts;
       const target = Object.values(all).flatMap((l) => l.zones).find((z) => z.id === zoneId);
-      idx = target ? this.queue.findIndex((z) => z.order_index > target.order_index) : 0;
+      idx = target ? this.queue.findIndex((it) => it.zone.order_index > target.order_index) : 0;
       wordId = undefined;
       if (idx < 0) return;
     }
     await this.playAt(idx, wordId);
   }
 
+  /**
+   * Read only some words: a selection, or every highlight in reading order. Silent and
+   * Ignore zones are still read here because the reader chose these words explicitly.
+   */
+  async startRanges(ranges: WordRange[], scope: "selection" | "highlights") {
+    this.stop();
+    this.queue = ranges.filter((r) => r.zone.words.length).map((r) => ({ zone: r.zone, from: r.from, to: r.to }));
+    if (!this.queue.length) {
+      useTts.setState({
+        status: "idle",
+        error: scope === "highlights" ? "There are no highlights to read." : "Nothing is selected.",
+      });
+      return;
+    }
+    useTts.setState({ scope });
+    await this.playAt(0);
+  }
+
   private async playAt(idx: number, wordId?: string) {
     const gen = ++this.generation;
     this.cancelTimers();
     this.pos = idx;
-    const zone = this.queue[idx];
-    if (!zone) return this.finish();
+    const item = this.queue[idx];
+    if (!item) return this.finish();
+    const zone = item.zone;
+    if (!wordId && item.from !== undefined) wordId = zone.words[item.from]?.id;
     useTts.setState({ status: "loading", zoneId: zone.id, error: null });
     let synth: Synthesis;
     try {
@@ -129,6 +165,11 @@ class ReadAloudController {
     this.wordIdx = -1;
     this.pausedAtBoundary = -1;
     this.minIdx = 0;
+    this.rangeEnd = Infinity;
+    if (item.to !== undefined) {
+      const last = this.current.wordIndex.lastIndexOf(item.to);
+      if (last >= 0) this.rangeEnd = synth.timings[last].end_ts;
+    }
 
     const { ttsPitch } = this.prefs();
     const a = this.el();
@@ -156,7 +197,7 @@ class ReadAloudController {
     useTts.setState({ status: "playing" });
     this.loop();
     const next = this.queue[idx + 1];
-    if (next) void this.synth(next).catch(() => undefined); // prefetch
+    if (next && next.zone.id !== zone.id) void this.synth(next.zone).catch(() => undefined); // prefetch
   }
 
   private applyRate() {
@@ -180,6 +221,13 @@ class ReadAloudController {
     const a = this.audio;
     if (!cur || !a) return;
     const t = a.currentTime * pitchFactor(this.prefs().ttsPitch);
+    if (t >= this.rangeEnd) {
+      // End of a ranged item: behave like the audio ended.
+      this.rangeEnd = Infinity;
+      a.pause();
+      void this.onEnded();
+      return;
+    }
     const timings = cur.synth.timings;
     // Binary search: last timing whose start <= t
     let lo = 0;
@@ -208,9 +256,9 @@ class ReadAloudController {
     const wi = cur.wordIndex[found];
     if (wi < 0 || t < timings[found].end_ts) return;
     const unit = readingMode === "word_by_word" ? "word" : readingUnit;
-    const isLastWord = wi === cur.zone.words.length - 1;
-    if (isLastWord) return; // zone end is handled by onEnded
-    if (!boundaryAfter(unit, cur.zone, wi, this.queue[this.pos + 1])) return;
+    const isLastWord = wi >= this.lastIndex(this.queue[this.pos]);
+    if (isLastWord) return; // item end is handled by onEnded
+    if (!boundaryAfter(unit, cur.zone, wi, this.queue[this.pos + 1]?.zone)) return;
     this.pausedAtBoundary = found;
     a.pause();
     if (readingMode === "word_by_word") {
@@ -227,10 +275,10 @@ class ReadAloudController {
     const { readingMode, readingUnit } = this.prefs();
     const next = this.queue[this.pos + 1];
     if (!next) return this.finish();
-    const lastIdx = cur.zone.words.length - 1;
+    const lastIdx = this.lastIndex(this.queue[this.pos]);
     const pauseHere =
       readingMode === "word_by_word" ||
-      (readingMode === "self_paced" && boundaryAfter(readingUnit, cur.zone, lastIdx, next));
+      (readingMode === "self_paced" && boundaryAfter(readingUnit, cur.zone, lastIdx, next.zone));
     if (pauseHere) {
       useTts.setState({ status: "waiting" });
       this.pausedAtBoundary = Number.MAX_SAFE_INTEGER; // resume() moves to the next zone
@@ -245,7 +293,7 @@ class ReadAloudController {
   private finish() {
     this.cancelTimers();
     this.current = null;
-    useTts.setState({ status: "idle", zoneId: null, wordId: null, sentence: null, line: null });
+    useTts.setState({ status: "idle", zoneId: null, wordId: null, sentence: null, line: null, scope: "document" });
   }
 
   private cancelTimers() {

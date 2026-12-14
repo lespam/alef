@@ -59,7 +59,7 @@ const svg = (d: string) => (
 /** Floating read-aloud controls: play, skip, speed, voice, reading mode, export. */
 export function PlayerBar() {
   const p = usePreferences();
-  const { status, error, estimated } = useTts();
+  const { status, error, estimated, scope } = useTts();
   const doc = useReader((s) => s.doc);
   const [panel, setPanel] = useState<"none" | "options" | "export">("none");
   const [exporting, setExporting] = useState(false);
@@ -120,9 +120,13 @@ export function PlayerBar() {
         ? p.readingMode === "self_paced"
           ? "Paused at end of unit. Press Space to continue."
           : "…"
-        : estimated && status === "playing"
-          ? "Word timing is approximate for this voice."
-          : "";
+        : [
+            status !== "idle" && scope === "highlights" ? "Reading highlights only." : "",
+            status !== "idle" && scope === "selection" ? "Reading the selection." : "",
+            estimated && status === "playing" ? "Word timing is approximate for this voice." : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
 
   return (
     <div className="pointer-events-none sticky bottom-4 z-20 flex flex-col items-center gap-2 px-4">

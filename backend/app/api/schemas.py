@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models import DocumentStatus, SourceType, ZoneBehavior, ZoneKind
+from app.models import AnnotationType, DocumentStatus, SourceType, ZoneBehavior, ZoneKind
 
 
 class DocumentOut(BaseModel):
@@ -219,3 +219,77 @@ class SecretIn(BaseModel):
 class KeyTestOut(BaseModel):
     ok: bool
     message: str
+
+
+# ------------------------------------------------------------------ annotations
+
+
+class AnnotationIn(BaseModel):
+    document_id: str
+    page_index: int = Field(ge=0)
+    type: AnnotationType
+    color_key: str | None = None
+    anchor: dict = Field(default_factory=dict)
+    body: dict = Field(default_factory=dict)
+    tags: list[str] = Field(default_factory=list, max_length=20)
+
+
+class AnnotationPatch(BaseModel):
+    color_key: str | None = None
+    anchor: dict | None = None
+    body: dict | None = None
+    tags: list[str] | None = Field(default=None, max_length=20)
+
+
+class AnnotationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    document_id: str
+    page_index: int
+    type: AnnotationType
+    color_key: str | None
+    quoted_text: str | None
+    anchor: dict
+    body: dict
+    tags: list
+    has_audio: bool = False
+    created_at: datetime
+    updated_at: datetime
+
+
+class BubbleCheckIn(BaseModel):
+    response: int | bool | str | dict[str, str] | None = None
+
+
+class BubbleCheckOut(BaseModel):
+    graded: bool
+    correct: bool | None
+    explanation: str | None
+
+
+class HighlightColorPatch(BaseModel):
+    label: str | None = Field(default=None, min_length=1, max_length=64)
+    color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+
+
+class OutlineItem(BaseModel):
+    annotation_id: str
+    page_index: int
+    text: str
+    note: str
+    type: str
+
+
+class OutlineGroup(BaseModel):
+    color_key: str | None
+    label: str
+    color: str | None
+    items: list[OutlineItem]
+
+
+class StudyOutline(BaseModel):
+    document_id: str
+    title: str
+    groups: list[OutlineGroup]
+    markdown: str

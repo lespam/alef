@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PageInfo } from "@/lib/api";
 import { useReader } from "@/lib/stores/reader";
 
+import { AnnotationMarkers, AnnotationMarks } from "./AnnotationLayer";
 import { TtsHighlight } from "./TtsHighlight";
 import { ZoneOverlay } from "./ZoneOverlay";
 
@@ -63,10 +64,17 @@ export function PdfPage({ pdf, info }: { pdf: PDFDocumentProxy | null; info: Pag
       className="relative mx-auto bg-white shadow-sm ring-1 ring-line"
       style={{ width: info.width * zoom, height: info.height * zoom }}
       aria-label={`Page ${info.page_index + 1}`}
+      data-page-index={info.page_index}
       role="region"
     >
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
-      {layout && !editMode && <TtsHighlight layout={layout} />}
+      {layout && !editMode && (
+        <>
+          <AnnotationMarks layout={layout} />
+          <TtsHighlight layout={layout} />
+          <AnnotationMarkers layout={layout} zoom={zoom} />
+        </>
+      )}
       {editMode && layout && <ZoneOverlay pageIndex={info.page_index} layout={layout} />}
     </div>
   );

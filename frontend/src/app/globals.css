@@ -27,6 +27,10 @@
   --tts-word: #fde047;
   --tts-word-ink: #1c1c1e;
   --overlay-tint: transparent;
+  /* Zone Editor fills/strokes (non-text, >= 3:1 stroke contrast on paper) */
+  --zone-read: #2563eb;
+  --zone-silent: #b45309;
+  --zone-ignore: #6b6b75;
   color-scheme: light;
 }
 
@@ -45,6 +49,9 @@
   /* Spec #3B82F6 cannot reach AAA with any ink (max 5.3:1); #60A5FA + near-black ink = 7.7:1. */
   --tts-word: #60a5fa;
   --tts-word-ink: #0b0c0f;
+  --zone-read: #60a5fa;
+  --zone-silent: #f59e0b;
+  --zone-ignore: #8b8b95;
   color-scheme: dark;
 }
 
@@ -67,6 +74,9 @@
   --color-tts-sentence: var(--tts-sentence);
   --color-tts-word: var(--tts-word);
   --color-tts-word-ink: var(--tts-word-ink);
+  --color-zone-read: var(--zone-read);
+  --color-zone-silent: var(--zone-silent);
+  --color-zone-ignore: var(--zone-ignore);
 
   --font-ui: "Inter Variable", "Plus Jakarta Sans Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;

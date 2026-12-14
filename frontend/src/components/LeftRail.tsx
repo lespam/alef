@@ -1,14 +1,17 @@
 "use client";
 
+import Link from "next/link";
+
 import { Icon, type IconName } from "@/components/Icon";
 import { usePreferences } from "@/lib/stores/preferences";
 
-const ITEMS: { id: string; label: string; icon: IconName }[] = [
-  { id: "library", label: "Library", icon: "library" },
-  { id: "bookmarks", label: "Bookmarks", icon: "bookmark" },
-  { id: "notes", label: "Extracted Notes", icon: "notes" },
-  { id: "mindmaps", label: "Mind Maps", icon: "mindmap" },
-  { id: "writing", label: "Writing Studio", icon: "pen" },
+// href === null: section not built yet; shown disabled so the layout is stable.
+const ITEMS: { id: string; label: string; icon: IconName; href: string | null }[] = [
+  { id: "library", label: "Library", icon: "library", href: "/" },
+  { id: "bookmarks", label: "Bookmarks", icon: "bookmark", href: null },
+  { id: "notes", label: "Extracted Notes", icon: "notes", href: null },
+  { id: "mindmaps", label: "Mind Maps", icon: "mindmap", href: null },
+  { id: "writing", label: "Writing Studio", icon: "pen", href: null },
 ];
 
 export function LeftRail() {
@@ -34,17 +37,29 @@ export function LeftRail() {
           <Icon name="chevron" className={`size-4 transition-transform ${collapsed ? "rotate-180" : ""}`} />
         </button>
       </div>
-      {ITEMS.map((item) => (
-        <a
-          key={item.id}
-          href={`#${item.id}`}
-          title={collapsed ? item.label : undefined}
-          className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm text-ink-muted hover:bg-canvas hover:text-ink"
-        >
-          <Icon name={item.icon} />
-          {!collapsed && <span>{item.label}</span>}
-        </a>
-      ))}
+      {ITEMS.map((item) =>
+        item.href ? (
+          <Link
+            key={item.id}
+            href={item.href}
+            title={collapsed ? item.label : undefined}
+            className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm text-ink-muted hover:bg-canvas hover:text-ink"
+          >
+            <Icon name={item.icon} />
+            {!collapsed && <span>{item.label}</span>}
+          </Link>
+        ) : (
+          <span
+            key={item.id}
+            aria-disabled="true"
+            title={`${item.label} (coming soon)`}
+            className="flex cursor-not-allowed items-center gap-3 rounded-lg px-2.5 py-2 text-sm text-ink-muted opacity-60"
+          >
+            <Icon name={item.icon} />
+            {!collapsed && <span>{item.label}</span>}
+          </span>
+        ),
+      )}
     </nav>
   );
 }

@@ -3,13 +3,14 @@
 import { Icon } from "@/components/Icon";
 import { usePreferences } from "@/lib/stores/preferences";
 
-export function TopBar() {
+export function TopBar({ children }: { children?: React.ReactNode }) {
   const theme = usePreferences((s) => s.theme);
   const inspectorOpen = usePreferences((s) => s.inspectorOpen);
   const set = usePreferences((s) => s.set);
 
   return (
-    <header className="flex h-12 shrink-0 items-center justify-end gap-1 border-b border-line px-3">
+    <header className="flex h-12 shrink-0 items-center gap-1 border-b border-line px-3">
+      <div className="flex min-w-0 flex-1 items-center gap-1">{children}</div>
       <button
         type="button"
         onClick={() => set("theme", theme === "dark" ? "paper" : "dark")}

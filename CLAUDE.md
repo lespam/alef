@@ -20,12 +20,27 @@ backend/      Python 3.11+, FastAPI, async SQLAlchemy, SQLite (+FTS5)
     models.py     ALL ORM models and enums (single module, see §4)
     seed.py       Idempotent defaults: highlight palette, AI routes
     api/          One router module per feature area, mounted under /api
+                  (deps.py: Session alias; schemas.py: all Pydantic models)
+    services/     Business logic, no FastAPI imports:
+      layout.py         pure helpers: RawWord/RawZone/PageLayout, build_words, assign_words,
+                        running-head detection
+      pdf_extract.py    PyMuPDF words + column-aware blocks (+ Tesseract OCR if present)
+      docling_layout.py Docling regions/reading order merged with PyMuPDF words (optional)
+      text_extract.py   TXT/MD/HTML/DOCX → virtual pages (stdlib only)
+      ingest.py         store upload → convert to PDF → layout → persist → FTS
+      zones.py          Zone Editor ops (draw, resize/move, merge, split, reorder, delete)
+      search_index.py   zone_fts maintenance + safe FTS5 search
   scripts/init_db.py
   tests/          pytest; conftest points LUMINA_DATA_DIR at a temp dir
 frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zustand
   src/app/        Routes, layout.tsx (font imports), globals.css (design tokens)
+  src/app/read/[id]/  Reader route
   src/components/ UI components (client components marked "use client")
-  src/lib/        theme.ts (tokens mirror), api.ts (typed client), stores/ (Zustand)
+    library/        LibraryView (upload, list, delete)
+    reader/         Reader, PdfPage (PDF.js canvas), ZoneOverlay (SVG editor), ZonePanel,
+                    ReflowView
+  src/lib/        theme.ts (tokens mirror), api.ts (typed client), pdf.ts (lazy PDF.js),
+                  stores/ (preferences = persisted prefs, reader = document/zone state)
 extension/    Manifest V3 companion ("Read & Clip the Web"), plain ES modules, no build step
 Makefile      Single entry point for dev commands
 ```
@@ -144,6 +159,26 @@ footnote:     body = { "text": "…markdown…", "citation_id": "…" }
 voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in audio_path
 ```
 
+### Ingestion pipeline (Step 2)
+1. `POST /api/documents/import` stores `data/documents/{id}/original.{ext}` (SHA-256 dedupe:
+   identical bytes return the existing document) and runs ingestion as a background task.
+2. Paginated sources (PDF, EPUB, images) become a PDF (`meta.render_pdf`) that PDF.js renders.
+   Reflowable sources (TXT, MD, HTML, DOCX) become virtual pages (no boxes, Reflow view only).
+3. Layout: PyMuPDF words always; regions from Docling if the `ingest` extra is installed,
+   else PyMuPDF blocks with a light XY-cut (columns, header/footer bands, font-size headings).
+4. Pages with no text: Tesseract OCR via PyMuPDF if installed; else Docling OCR with
+   approximated word boxes (`meta.approximate_word_boxes`); else listed in `meta.needs_ocr`.
+5. `meta.layout_engine` records which path ran (`pymupdf` | `docling` | `reflow`).
+
+### Zone Editor rules
+- Drawing a zone captures words whose **center** lies inside the box; emptied source zones
+  are deleted (figures/tables kept). A zone drawn inside one zone inherits its kind.
+- Resizing pulls neighbor words in and spills words that left the box into a new zone
+  right after it. Merge keeps the earliest zone's id. Split puts the chosen word first in
+  the new zone. Reorder permutes one page's zones within that page's existing slots.
+- The overlay SVG uses `viewBox="0 0 page.width page.height"`, so it is in PDF points and
+  needs no scaling code.
+
 ### Migrations
 Step 1 uses `Base.metadata.create_all` (`make init-db`, also run on API startup).
 Introduce Alembic before the first schema change that must preserve user data.
@@ -152,11 +187,18 @@ Introduce Alembic before the first schema change that must preserve user data.
 
 Implemented:
 - `GET /api/health` → `{status, version, fts5}`
-- `GET /api/documents`, `GET /api/documents/{id}`
+- `GET /api/documents`, `GET|DELETE /api/documents/{id}`
+- `POST /api/documents/import` (multipart `file`, `language`) → 202 + document
+- `POST /api/documents/{id}/reprocess`
+- `GET /api/documents/{id}/file` (render PDF), `GET /api/documents/{id}/pages`
+- `GET /api/documents/{id}/pages/{n}/layout` → `{page, zones[{…, words[]}]}`
+- `GET /api/documents/{id}/pages/{n}/image?scale=` (PNG, cached)
+- `GET /api/search?q=` (FTS5, IGNORE zones excluded)
+- `POST /api/zones`, `PATCH|DELETE /api/zones/{id}`, `POST /api/zones/merge`,
+  `POST /api/zones/{id}/split`, `POST /api/zones/reorder`
 - `GET /api/highlight-colors`
 
-Planned (by step): `POST /api/documents/import`, `GET /api/documents/{id}/pages/{n}`,
-zone CRUD + `POST /api/zones/merge|split|reorder` (Step 2); `POST /api/tts/synthesize`
+Planned (by step): OPDS/Bookshare feed import (Step 5 with connectors); `POST /api/tts/synthesize`
 → audio URL + `[{word_id, token, start_ts, end_ts}]`, `POST /api/tts/export` (Step 3);
 annotations, cornell, vocab, mind maps, citations (Step 4); `/api/ai/*`,
 `/api/connectors/obsidian|gdrive/*`, `/api/profiles/*` (Step 5).
@@ -178,6 +220,7 @@ data-overlay="none|cream|sage|slate">` is driven by `ThemeSync` from the store.
 | focus | `#D97706` | `#F59E0B` | Amber focus ring |
 | tts-sentence | `rgba(37,99,235,.12)` | `rgba(96,165,250,.16)` | |
 | tts-word | `#FDE047` | `#60A5FA` | spec dark `#3B82F6` max 5.3:1; lightened for AAA |
+| zone-read / zone-silent / zone-ignore | `#2563EB` / `#B45309` / `#6B6B75` | `#60A5FA` / `#F59E0B` / `#8B8B95` | Zone Editor strokes; behavior also shown by dash pattern |
 
 Irlen overlays (light theme only): Soft Cream `#FDF6E3`, Sage Mist `#EEF5F0`,
 Powder Slate `#EEF2F7` — applied as `.reading-surface` background.
@@ -194,7 +237,7 @@ Writing Studio) → top bar → main canvas → toggleable right Inspector drawe
 ## 7. Build plan & status
 
 - [x] **Step 1** Scaffold, `CLAUDE.md`, DB schema + FTS5, theme tokens, fonts, shell, extension skeleton
-- [ ] **Step 2** Docling + PyMuPDF ingestion, page images, word boxes, zones; PDF.js + SVG overlay reader; Zone Editor
+- [x] **Step 2** Docling + PyMuPDF ingestion, page images, word boxes, zones; PDF.js + SVG overlay reader; Zone Editor
 - [ ] **Step 3** Kokoro TTS + word timestamps, `/api/tts/*`, 60fps dual-color sync, Magnified Focus Strip, MP3 export
 - [ ] **Step 4** 5 annotation types + highlighters, Cornell notes, Vocabulary Builder, Talking Calculator, React Flow mind map → outline → split-screen draft, word prediction
 - [ ] **Step 5** LiteLLM/LangGraph routing, RAG, Obsidian exporter, Google Drive OAuth sync, accommodation locks, `docker-compose.yml`

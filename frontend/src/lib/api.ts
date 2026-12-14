@@ -1,4 +1,23 @@
-/** Thin typed client for the FastAPI backend (proxied at /api by next.config.ts). */
+/**
+ * Typed client for the FastAPI backend (proxied at /api by next.config.ts).
+ * Keep in sync with backend/app/api/schemas.py and CLAUDE.md §5.
+ */
+
+export type DocumentStatus = "pending" | "processing" | "ready" | "failed";
+export type ZoneBehavior = "READ_ALOUD" | "SILENT" | "IGNORE";
+export type ZoneKind =
+  | "paragraph"
+  | "heading"
+  | "list_item"
+  | "table"
+  | "figure"
+  | "equation"
+  | "caption"
+  | "page_header"
+  | "page_footer"
+  | "footnote"
+  | "code";
+export type BBox = [number, number, number, number];
 
 export interface HealthResponse {
   status: string;
@@ -13,18 +32,140 @@ export interface DocumentSummary {
   language: string;
   source_type: string;
   page_count: number;
-  status: "pending" | "processing" | "ready" | "failed";
+  status: DocumentStatus;
   created_at: string;
   updated_at: string;
 }
 
-async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(`/api${path}`, { headers: { Accept: "application/json" } });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText} on ${path}`);
+export interface DocumentDetail extends DocumentSummary {
+  source_uri: string | null;
+  error: string | null;
+  meta: {
+    layout_engine?: "pymupdf" | "docling" | "reflow";
+    needs_ocr?: number[];
+    approximate_word_boxes?: boolean;
+    original_filename?: string;
+  } & Record<string, unknown>;
+  has_pdf: boolean;
+}
+
+export interface PageInfo {
+  id: string;
+  page_index: number;
+  width: number;
+  height: number;
+  rotation: number;
+  ocr_applied: boolean;
+}
+
+interface Boxed {
+  x0: number | null;
+  y0: number | null;
+  x1: number | null;
+  y1: number | null;
+}
+
+export interface Word extends Boxed {
+  id: string;
+  order_index: number;
+  line_index: number;
+  sentence_index: number;
+  char_start: number;
+  char_end: number;
+  text: string;
+}
+
+export interface Zone extends Boxed {
+  id: string;
+  page_id: string;
+  order_index: number;
+  kind: ZoneKind;
+  behavior: ZoneBehavior;
+  heading_level: number | null;
+  text: string;
+  user_edited: boolean;
+  words: Word[];
+}
+
+export interface PageLayout {
+  page: PageInfo;
+  zones: Zone[];
+}
+
+export interface SearchHit {
+  zone_id: string;
+  document_id: string;
+  page_index: number;
+  snippet: string;
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    ...init,
+    headers: { Accept: "application/json", ...(init?.headers ?? {}) },
+  });
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      const body = await res.json();
+      if (typeof body.detail === "string") detail = body.detail;
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new ApiError(res.status, detail);
+  }
+  if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
 
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export function bboxOf(b: Boxed): BBox | null {
+  if (b.x0 === null || b.y0 === null || b.x1 === null || b.y1 === null) return null;
+  return [b.x0, b.y0, b.x1, b.y1];
+}
+
 export const api = {
-  health: () => getJson<HealthResponse>("/health"),
-  documents: () => getJson<DocumentSummary[]>("/documents"),
+  health: () => request<HealthResponse>("/health"),
+  documents: () => request<DocumentSummary[]>("/documents"),
+  document: (id: string) => request<DocumentDetail>(`/documents/${id}`),
+  importDocument: (file: File, language = "en") => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("language", language);
+    return request<DocumentDetail>("/documents/import", { method: "POST", body: form });
+  },
+  reprocess: (id: string) => request<DocumentDetail>(`/documents/${id}/reprocess`, { method: "POST" }),
+  deleteDocument: (id: string) => request<void>(`/documents/${id}`, { method: "DELETE" }),
+  fileUrl: (id: string) => `/api/documents/${id}/file`,
+  pages: (id: string) => request<PageInfo[]>(`/documents/${id}/pages`),
+  layout: (id: string, pageIndex: number) =>
+    request<PageLayout>(`/documents/${id}/pages/${pageIndex}/layout`),
+  search: (q: string) => request<SearchHit[]>(`/search?q=${encodeURIComponent(q)}`),
+
+  createZone: (pageId: string, bbox: BBox, behavior: ZoneBehavior = "READ_ALOUD") =>
+    request<Zone>("/zones", json("POST", { page_id: pageId, bbox, behavior })),
+  updateZone: (
+    id: string,
+    patch: Partial<{ behavior: ZoneBehavior; kind: ZoneKind; heading_level: number; bbox: BBox }>,
+  ) => request<Zone>(`/zones/${id}`, json("PATCH", patch)),
+  deleteZone: (id: string) => request<void>(`/zones/${id}`, { method: "DELETE" }),
+  mergeZones: (ids: string[]) => request<Zone>("/zones/merge", json("POST", { zone_ids: ids })),
+  splitZone: (id: string, atWordId: string) =>
+    request<Zone[]>(`/zones/${id}/split`, json("POST", { at_word_id: atWordId })),
+  reorderZones: (pageId: string, ids: string[]) =>
+    request<Zone[]>("/zones/reorder", json("POST", { page_id: pageId, zone_ids: ids })),
 };

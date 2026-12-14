@@ -309,6 +309,7 @@ class LookupOut(BaseModel):
     language: str
     syllables: list[str]
     phonetic: str | None
+    phonetic_source: str | None = None
     simple_definition: str | None
     definitions: list[Definition]
     synonyms: list[str]
@@ -322,6 +323,8 @@ class LookupOut(BaseModel):
 class ReferenceStatus(BaseModel):
     syllables: bool
     phonetic: bool
+    phonetic_languages: str = ""
+    dictionaries: dict[str, bool] = Field(default_factory=dict)
     wordnet: bool
     wordnet_reason: str | None
     cloud: bool
@@ -420,3 +423,153 @@ class VocabOut(BaseModel):
     page_index: int | None
     created_at: datetime
     updated_at: datetime
+
+
+# ------------------------------------------------------------ writing studio (4c)
+
+
+class OutlineItem(BaseModel):
+    id: str = ""
+    node_id: str | None = None
+    text: str = Field(default="", max_length=2000)
+    notes: str = Field(default="", max_length=5000)
+    children: list["OutlineItem"] = Field(default_factory=list)
+
+
+class TemplateOut(BaseModel):
+    key: str
+    label: str
+
+
+class MindMapIn(BaseModel):
+    title: str | None = Field(default=None, max_length=512)
+    template: str = "blank"
+    language: str = "en"
+
+
+class MindMapPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=512)
+    nodes: list[dict] | None = Field(default=None, max_length=2000)
+    edges: list[dict] | None = Field(default=None, max_length=4000)
+    outline: list[OutlineItem] | None = None
+    draft_markdown: str | None = Field(default=None, max_length=2_000_000)
+    topic_words: list[str] | None = Field(default=None, max_length=500)
+
+
+class MindMapSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+    template: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class MindMapOut(MindMapSummary):
+    nodes: list[dict]
+    edges: list[dict]
+    outline: list[OutlineItem]
+    draft_markdown: str
+    topic_words: list[str]
+
+
+class ScaffoldOut(BaseModel):
+    markdown: str
+
+
+class PredictIn(BaseModel):
+    text: str = Field(default="", max_length=20000)
+    language: str = "en"
+    mind_map_id: str | None = None
+    limit: int = Field(default=6, ge=1, le=12)
+    cloud: bool = False
+
+
+class Prediction(BaseModel):
+    word: str
+    source: str
+
+
+class PredictOut(BaseModel):
+    predictions: list[Prediction]
+    offline_dictionary: bool
+    notice: str | None = None
+
+
+class SpellIn(BaseModel):
+    text: str = Field(max_length=200_000)
+    language: str = "en"
+    ignore: list[str] = Field(default_factory=list, max_length=2000)
+
+
+class SpellIssue(BaseModel):
+    start: int
+    end: int
+    word: str
+    kind: Literal["spelling", "repeated"]
+    suggestions: list[str]
+
+
+class SpellOut(BaseModel):
+    available: bool
+    issues: list[SpellIssue]
+
+
+class SttStatus(BaseModel):
+    local: bool
+    model: str
+    cloud: bool
+
+
+class SttOut(BaseModel):
+    text: str
+    engine: str
+
+
+class CitationIn(BaseModel):
+    csl: dict
+    document_id: str | None = None
+
+
+class CitationPatch(BaseModel):
+    csl: dict | None = None
+    bibtex_key: str | None = Field(default=None, max_length=128)
+
+
+class DoiIn(BaseModel):
+    doi: str = Field(min_length=4, max_length=300)
+
+
+class FromDocumentIn(BaseModel):
+    document_id: str
+
+
+class CitationFormats(BaseModel):
+    apa: str
+    mla: str
+    bibtex: str
+    apa_in_text: str
+    mla_in_text: str
+
+
+class CitationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    document_id: str | None
+    csl: dict
+    bibtex_key: str | None
+    formatted: CitationFormats | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class BibliographyIn(BaseModel):
+    ids: list[str] = Field(default_factory=list, max_length=1000)
+    style: Literal["apa", "mla", "bibtex"] = "apa"
+
+
+class BibliographyOut(BaseModel):
+    style: str
+    text: str

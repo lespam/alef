@@ -6,7 +6,18 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import annotations, cornell, health, library, reference, tts, vocabulary, zones
+from app.api import (
+    annotations,
+    citations,
+    cornell,
+    health,
+    library,
+    reference,
+    tts,
+    vocabulary,
+    writing,
+    zones,
+)
 from app.api import settings as settings_api
 from app.config import get_settings
 from app.db import SessionLocal, init_db
@@ -44,6 +55,8 @@ def create_app() -> FastAPI:
     app.include_router(cornell.router, prefix="/api")
     app.include_router(vocabulary.router, prefix="/api")
     app.include_router(reference.router, prefix="/api")
+    app.include_router(writing.router, prefix="/api")
+    app.include_router(citations.router, prefix="/api")
     return app
 
 

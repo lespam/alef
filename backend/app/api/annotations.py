@@ -190,3 +190,31 @@ async def update_color(key: str, body: HighlightColorPatch, session: Session) ->
         c.color = body.color.upper()
     await session.commit()
     return c
+
+
+@router.post("/annotations/{annotation_id}/transcribe", response_model=AnnotationOut)
+async def transcribe_voice_note(
+    annotation_id: str, session: Session, language: str = "", cloud: bool = True
+) -> AnnotationOut:
+    """Transcribe a voice note (local Whisper, else Gemini) into ``body.transcript``."""
+    import asyncio
+
+    from app.services import stt
+
+    a = await _get(session, annotation_id)
+    path = get_settings().data_dir / a.audio_path if a.audio_path else None
+    if path is None or not path.exists():
+        raise HTTPException(status_code=404, detail="No recording")
+    mime = (a.body or {}).get("mime") or "audio/webm"
+    try:
+        res = await asyncio.to_thread(
+            stt.transcribe, path.read_bytes(), mime, language or None, cloud
+        )
+    except stt.SttUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    a.body = {**(a.body or {}), "transcript": res["text"]}
+    await session.commit()
+    await session.refresh(a)
+    return _out(a)

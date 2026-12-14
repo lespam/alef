@@ -10,8 +10,8 @@ const ITEMS: { id: string; label: string; icon: IconName; href: string | null }[
   { id: "library", label: "Library", icon: "library", href: "/" },
   { id: "bookmarks", label: "Bookmarks", icon: "bookmark", href: null },
   { id: "notes", label: "Extracted Notes", icon: "notes", href: "/study" },
-  { id: "mindmaps", label: "Mind Maps", icon: "mindmap", href: null },
-  { id: "writing", label: "Writing Studio", icon: "pen", href: null },
+  { id: "mindmaps", label: "Mind Maps", icon: "mindmap", href: "/write" },
+  { id: "writing", label: "Writing Studio", icon: "pen", href: "/write" },
   { id: "settings", label: "Settings", icon: "gear", href: "/settings" },
 ];
 

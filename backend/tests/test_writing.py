@@ -117,7 +117,7 @@ def test_wiktionary_build_and_lookup(tmp_path, monkeypatch):
     raw = gzip.compress("\n".join(json.dumps(r) for r in rows).encode())
     assert wiktionary.build("es", io.BytesIO(raw), progress=lambda *_: None) == 2
     e = wiktionary.lookup("Casa", "es", "es")[0]
-    assert e["ipa"] == "[ˈkasa]" and e["synonyms"] == ["hogar"]
+    assert e["ipa"] == "ˈkasa" and e["synonyms"] == ["hogar"]
     assert e["translations"] == {"en": ["house"]}
     assert wiktionary.lookup("house", "en", "es")[0]["senses"][0]["text"] == "casa"
 

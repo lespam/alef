@@ -33,15 +33,21 @@ backend/      Python 3.11+, FastAPI, async SQLAlchemy, SQLite (+FTS5)
       annotations.py    body models per type, anchor resolution (word_ids → rects + quoted
                         text), bubble grading, study-outline extraction
       study.py          Cornell rows from annotations, Markdown export; vocabulary export
-      reference.py      dictionary: Pyphen syllables, eng-to-ipa IPA, WordNet (wn, own
-                        thread) + optional Gemini (simple definition, translation, emoji)
+      reference.py      dictionary: Pyphen syllables, IPA (Wiktionary → CMU → espeak-ng),
+                        WordNet (wn, own thread), Wiktionary es/fr + optional Gemini
+      wiktionary.py     offline es/fr dictionaries from kaikki.org extracts → SQLite
+      writing.py        mind-map templates, graph → outline, outline → draft scaffold
+      prediction.py     word prediction (own bigrams + topic words + wordfreq) and
+                        spell-check (pyspellchecker + repeated words)
+      citations.py      CSL-JSON → APA 7 / MLA 9 / BibTeX, DOI lookup (doi.org, Crossref)
+      stt.py            dictation: faster-whisper (local, `stt` extra) → Gemini audio
       gemini_text.py    Gemini structured JSON (Interactions API, response_format schema)
       calculator.py     safe arithmetic parser (no eval) + spoken wording (en/es)
       secrets.py        API keys: env → OS keyring → data/secrets.json (0600); never in DB
       tts/              base (engine protocol), kokoro_engine, gemini_engine (Interactions
                         API), timing (token↔word alignment / estimation), audio (WAV, pitch,
                         ffmpeg MP3/M4B + chapters), service (registry, cache, export)
-  scripts/init_db.py, scripts/reference_data.py (WordNet download)
+  scripts/init_db.py, scripts/reference_data.py (WordNet + Wiktionary downloads)
   tests/          pytest; conftest points LUMINA_DATA_DIR at a temp dir
 frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zustand
   src/app/        Routes, layout.tsx (font imports), globals.css (design tokens)
@@ -56,11 +62,15 @@ frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zu
     study/          StudyPanel (reader tab), CornellEditor (/study/cornell/[id]),
                     StudyLibrary (/study "Extracted Notes"), VocabCard
                     + reader/WordLookup (dictionary popover), TalkingCalculator (top bar)
+    writing/        WritingLibrary (/write), WritingStudio (/write/[id]?view=map|outline|
+                    draft), MindMapCanvas (React Flow), OutlineEditor, DraftEditor,
+                    SpellCheckPanel, CitationsPanel
   src/lib/        theme.ts (tokens mirror), api.ts (typed client), pdf.ts (lazy PDF.js),
                   stores/ (preferences = persisted prefs incl. TTS, reader = document/zone
                   state, tts = live playback, annotations = notes + word selection +
                   placement tool + dictionary request, study = Cornell + vocab of the open
-                  document), tts/ (controller.ts, units.ts, speak.ts = one-off speech)
+                  document, writing = editor bridge for side panels), tts/ (controller.ts, units.ts,
+                  speak.ts = one-off speech), writing/dictation.ts
 extension/    Manifest V3 companion ("Read & Clip the Web"), plain ES modules, no build step
 Makefile      Single entry point for dev commands
 ```
@@ -75,7 +85,8 @@ Never import across packages. Shared contracts are documented here and mirrored 
 |---|---|
 | Install everything | `make install` |
 | Install ML extras (Docling, Kokoro, LiteLLM, Google) | `make install-backend EXTRAS=all` |
-| Offline English dictionary (Open English WordNet, once) | `make reference-data` |
+| Offline dictionaries, once (WordNet + Spanish Wiktionary; `LANGS="es fr"` adds French, ~600 MB) | `make reference-data` |
+| Local dictation (faster-whisper) | `make install-backend EXTRAS=stt` (`LUMINA_WHISPER_MODEL`, default `base`) |
 | Create DB + FTS5 + seed | `make init-db` |
 | Run API (:8000) and web (:3000) | `make dev` |
 | Backend tests | `make test` (`cd backend && uv run pytest -q`) |
@@ -94,7 +105,7 @@ The Next.js dev server rewrites `/api/*` to `LUMINA_API_URL` (default
    writing) must work offline. Cloud AI and Drive are opt-in enhancements.
 2. **SQLite is the source of truth.** Obsidian and Drive are sync targets; they never
    own state. Track every push/pull in `sync_records` so sync is idempotent.
-3. **Heavy deps are optional extras** (`ingest`, `tts`, `ai`, `connectors`, `reference` in
+3. **Heavy deps are optional extras** (`ingest`, `tts`, `ai`, `connectors`, `reference`, `stt` in
    `pyproject.toml`). Import them lazily inside the service that uses them and return
    a clear 503 if the extra is missing. Core API must start with core deps only.
 4. **Coordinates:** all bounding boxes are PDF page space (points, origin top-left,
@@ -247,9 +258,17 @@ voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in au
   right=1`, vowel-less fragments merged back); IPA = eng-to-ipa (English only); definitions +
   synonyms = WordNet `oewn:2024` in `data/wordnet` (`make reference-data`). `wn` holds one
   SQLite connection per thread, so every call goes through `reference.run_wn` (one dedicated
-  thread). Gemini (key + `cloud=true`) adds a context-aware simple definition, translation,
-  an emoji picture, and definitions when WordNet has none (e.g. Spanish). Cloud failures
-  become `notice`, never errors. Translation has no offline engine yet.
+  thread, also used by the download script). Gemini (key + `cloud=true`) adds a context-aware
+  simple definition, translation, an emoji picture, and definitions when nothing offline has
+  them. Cloud failures become `notice`, never errors.
+- **Spanish / French** (`services/wiktionary.py`): kaikki.org Wiktionary extracts streamed once
+  into `data/dictionaries/{es,fr}.sqlite` (entries for es/en/fr words, ≤ 8 senses, 1 short
+  example, IPA, synonyms, translations to es/en/fr). Offline translation = the word's own
+  translation table, else the target edition's short gloss (es edition: "house" → "casa").
+- **IPA** (`phonetic` + `phonetic_source`): Wiktionary IPA if the word is in an installed
+  edition, else CMU (eng-to-ipa) for English, else espeak-ng through `espeakng-loader` +
+  `phonemizer` (any espeak language). espeak puts stress marks before the vowel; they are
+  moved to the syllable onset (`_stress_to_onset`: "efˈimeɾo" → "eˈfimeɾo").
 - **Vocabulary**: entries are looked up on create (`definition` = simple definition, else the
   first WordNet sense). `from-annotations` adds every highlight of a color (default
   `vocabulary`), deduped by lowercase term per document. Export md / csv (Anki-friendly).
@@ -259,6 +278,35 @@ voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in au
 - One-off speech (dictionary, calculator, Cornell) uses `lib/tts/speak.ts` →
   `/api/tts/speak` with the reader's voice/speed/pitch.
 - Selecting one word on a PDF page: a short drag inside the word, or double-click.
+
+### Writing Studio (Step 4c)
+- **Mind map** = React Flow JSON in `mind_maps.nodes/edges`; node `type: "idea"`, `data =
+  {label, shape (rounded|pill|rectangle|circle|diamond|note), color (blue|green|orange|pink|
+  purple|yellow → note-* tokens), notes, collapsed}`. An idea has one parent (a new link
+  into a node replaces the old one). Selection/drag/measured fields are stripped before save.
+- **Templates** (`writing.TEMPLATES`, en/es labels): blank, essay, research, compare,
+  cause_effect, narrative; laid out top-down by leaf count.
+- **Outline** (`POST /mindmaps/{id}/outline`, replaces it): parent = edge source, roots =
+  nodes without a parent, siblings sorted by y (40 px bands) then x; cycles can't loop;
+  every node once. Outline items `{id, node_id, text, notes, children}`; numbering I./A./1./a.
+- **Draft**: Markdown in `draft_markdown`. "Start from my outline" inserts `scaffold`
+  (headings to level 3, notes as `>` prompts, deeper items as bullets). Autosave 800 ms.
+- **Word prediction** (`POST /writing/predict`): bigrams from the map's draft + current text
+  (score 10+), topic words from node labels/notes ≥ 4 letters (8), own words (6), `wordfreq`
+  top 50k for the language (5). Sentence-start/partial capitals kept. `cloud=true` puts up
+  to 3 Gemini words first. UI: chips with speaker buttons, Alt+1…6.
+- **Speak as you type**: off | word (on space/punctuation) | sentence (on . ! ? …) | both,
+  through `speak.ts` in the writing language (`preferences.writingLanguage`).
+- **Dictation**: browser SpeechRecognition (live, interim text) when present, else
+  MediaRecorder → `POST /stt/transcribe` (faster-whisper on ffmpeg-decoded 16 kHz audio, else
+  Gemini audio input). Voice notes: `POST /annotations/{id}/transcribe` fills `body.transcript`.
+- **Talking spell-check** (`POST /writing/spellcheck`): pyspellchecker (en, es, fr, pt, de, it…)
+  + repeated words; skips acronyms/inner capitals and `ignore`; suggestions by frequency.
+  Panel: say it, spell it letter by letter, hear / spell / apply each suggestion.
+- **Citations**: CSL-JSON in `citations.csl`; formats computed on read (`formatted.apa|mla|
+  bibtex|apa_in_text|mla_in_text`), Markdown italics. Sources: DOI (doi.org content
+  negotiation, Crossref transform fallback; Crossref types normalized), a library document,
+  or by hand. "Insert References / Works Cited" uses sources cited in the draft, else all.
 
 ### Migrations
 Step 1 uses `Base.metadata.create_all` (`make init-db`, also run on API startup).
@@ -298,8 +346,18 @@ Implemented:
   `POST /api/annotations/{id}/check` {response}, `GET /api/documents/{id}/study-outline?color=`,
   `PATCH /api/highlight-colors/{key}` {label?, color?}
 
-Planned (by step): OPDS/Bookshare feed import (Step 5 with connectors);
-mind maps, citations, word prediction (Step 4c); `/api/ai/*`,
+- `GET /api/mindmaps/templates?language=`, `GET|POST /api/mindmaps`, `GET|PATCH|DELETE
+  /api/mindmaps/{id}`, `POST /api/mindmaps/{id}/outline`, `GET /api/mindmaps/{id}/scaffold`,
+  `GET /api/mindmaps/{id}/export?part=all|outline|draft` (Markdown)
+- `POST /api/writing/predict` {text, language, mind_map_id?, limit, cloud},
+  `POST /api/writing/spellcheck` {text, language, ignore}
+- `GET /api/stt/status`, `POST /api/stt/transcribe` (multipart file, language, cloud),
+  `POST /api/annotations/{id}/transcribe`
+- `GET|POST /api/citations`, `POST /api/citations/doi` {doi}, `POST /api/citations/from-document`
+  {document_id}, `POST /api/citations/bibliography` {ids, style apa|mla|bibtex},
+  `GET|PATCH|DELETE /api/citations/{id}`
+
+Planned (by step): OPDS/Bookshare feed import (Step 5 with connectors); `/api/ai/*`,
 `/api/connectors/obsidian|gdrive/*`, `/api/profiles/*` (Step 5).
 
 ## 6. Design system
@@ -342,8 +400,8 @@ Writing Studio) → top bar → main canvas → toggleable right Inspector drawe
 - [x] **Step 1** Scaffold, `CLAUDE.md`, DB schema + FTS5, theme tokens, fonts, shell, extension skeleton
 - [x] **Step 2** Docling + PyMuPDF ingestion, page images, word boxes, zones; PDF.js + SVG overlay reader; Zone Editor
 - [x] **Step 3** Kokoro TTS + word timestamps, `/api/tts/*`, 60fps dual-color sync, Magnified Focus Strip, MP3 export; Gemini voices + key settings
-- [ ] **Step 4** split in three blocks:
+- [x] **Step 4** split in three blocks:
   - [x] **4a** 8 annotation kinds, 6 semantic highlighters + 2 circles, bubble quizzes, voice notes, Notes panel, study-outline extraction, read highlights / selection aloud
   - [x] **4b** Cornell notes, Vocabulary Builder, dictionary (offline + Gemini translation), Talking Calculator
-  - [ ] **4c** React Flow mind map → outline → split-screen draft, word prediction, citations
-- [ ] **Step 5** LiteLLM/LangGraph routing, RAG, Obsidian exporter, Google Drive OAuth sync, accommodation locks, `docker-compose.yml`
+  - [x] **4c** React Flow mind map → outline → split-screen draft, word prediction, speak-as-you-type, dictation, talking spell-check, APA/MLA/BibTeX citations; Spanish/French offline dictionaries and multilingual IPA
+- [ ] **Step 5** LiteLLM/LangGraph routing, RAG, Obsidian exporter, Google Drive OAuth sync, accommodation locks, Excalidraw sketch boards, `docker-compose.yml`

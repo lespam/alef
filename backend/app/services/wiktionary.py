@@ -25,7 +25,7 @@ EDITIONS = {
     "fr": "https://kaikki.org/dictionary/downloads/fr/fr-extract.jsonl.gz",
 }
 # Word languages kept from each edition (its own language + common translation sources).
-KEEP_LANGS = {"es", "en", "fr", "pt", "it", "de"}
+KEEP_LANGS = {"es", "en", "fr"}
 MAX_SENSES = 8
 
 
@@ -67,7 +67,7 @@ def _row(obj: dict[str, Any]) -> tuple | None:
         ex = [
             e.get("text") for e in s.get("examples") or [] if isinstance(e, dict) and e.get("text")
         ]
-        senses.append({"text": gloss, "examples": ex[:2]})
+        senses.append({"text": gloss, "examples": [e for e in ex if len(e) <= 200][:1]})
         if len(senses) >= MAX_SENSES:
             break
     if not senses:
@@ -75,6 +75,8 @@ def _row(obj: dict[str, Any]) -> tuple | None:
     ipa = next(
         (s["ipa"] for s in obj.get("sounds") or [] if isinstance(s, dict) and s.get("ipa")), None
     )
+    if ipa:  # editions write [ˈkasa], /ˈkasa/ or \wa.zo\
+        ipa = ipa.strip("[]/\\ ")
     syns = [s.get("word") for s in obj.get("synonyms") or [] if isinstance(s, dict)]
     trans: dict[str, list[str]] = {}
     for t in obj.get("translations") or []:

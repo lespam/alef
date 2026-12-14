@@ -15,7 +15,7 @@ import uuid
 from typing import Any
 
 SHAPES = ("rounded", "pill", "rectangle", "diamond", "circle", "note")
-COLORS = ("blue", "amber", "green", "rose", "purple", "slate")
+COLORS = ("blue", "orange", "green", "pink", "purple", "yellow")
 
 
 def _id() -> str:
@@ -70,7 +70,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                     "Introduction",
                     "Introducción",
                     "rounded",
-                    "amber",
+                    "orange",
                     "Hook, background, thesis.",
                     "Gancho, contexto, tesis.",
                 ),
@@ -81,7 +81,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                     "Conclusion",
                     "Conclusión",
                     "rounded",
-                    "amber",
+                    "orange",
                     "Restate the thesis and why it matters.",
                     "Repite la tesis y por qué importa.",
                 ),
@@ -98,7 +98,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             "What do you want to find out?",
             "¿Qué quieres averiguar?",
             [
-                _n("Background", "Contexto", "rounded", "slate"),
+                _n("Background", "Contexto", "rounded", "yellow"),
                 _n(
                     "Sources",
                     "Fuentes",
@@ -108,7 +108,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                     "Añade una cita por cada fuente.",
                 ),
                 _n("Findings", "Hallazgos", "rounded", "green"),
-                _n("Analysis", "Análisis", "rounded", "amber"),
+                _n("Analysis", "Análisis", "rounded", "orange"),
                 _n("Conclusion", "Conclusión", "rounded", "blue"),
             ],
         ),
@@ -123,8 +123,8 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             children=[
                 _n("Subject A", "Tema A", "rounded", "green"),
                 _n("Subject B", "Tema B", "rounded", "purple"),
-                _n("Similarities", "Semejanzas", "diamond", "amber"),
-                _n("Differences", "Diferencias", "diamond", "rose"),
+                _n("Similarities", "Semejanzas", "diamond", "orange"),
+                _n("Differences", "Diferencias", "diamond", "pink"),
             ],
         ),
     },
@@ -136,7 +136,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             "pill",
             "blue",
             children=[
-                _n("Causes", "Causas", "rounded", "amber"),
+                _n("Causes", "Causas", "rounded", "orange"),
                 _n("Effects", "Efectos", "rounded", "green"),
                 _n("Solutions", "Soluciones", "rounded", "purple"),
             ],
@@ -151,9 +151,9 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             "blue",
             children=[
                 _n("Characters", "Personajes", "circle", "purple"),
-                _n("Setting", "Lugar y tiempo", "circle", "slate"),
-                _n("Problem", "Problema", "rounded", "rose"),
-                _n("Events", "Sucesos", "rounded", "amber"),
+                _n("Setting", "Lugar y tiempo", "circle", "yellow"),
+                _n("Problem", "Problema", "rounded", "pink"),
+                _n("Events", "Sucesos", "rounded", "orange"),
                 _n("Resolution", "Desenlace", "rounded", "green"),
             ],
         ),

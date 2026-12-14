@@ -37,6 +37,16 @@ export interface ReaderPreferences {
   calcLanguage: "en" | "es";
   /** Speak each calculator key as it is pressed. */
   calcSpeakKeys: boolean;
+  /** Writing Studio: language of the draft (prediction, spell-check, dictation). */
+  writingLanguage: string;
+  /** Writing Studio: echo typing aloud — off, each word, or each sentence. */
+  speakAsYouType: "off" | "word" | "sentence" | "both";
+  /** Writing Studio: show the word-prediction bar. */
+  wordPrediction: boolean;
+  /** Writing Studio: let Gemini add context-aware predictions (needs a key). */
+  predictionCloud: boolean;
+  /** Writing Studio: citation style for in-text citations and the reference list. */
+  citationStyle: "apa" | "mla";
 }
 
 interface PreferencesStore extends ReaderPreferences {
@@ -66,6 +76,11 @@ export const DEFAULT_PREFERENCES: ReaderPreferences = {
   dictionaryCloud: true,
   calcLanguage: "en",
   calcSpeakKeys: true,
+  writingLanguage: "en",
+  speakAsYouType: "off",
+  wordPrediction: true,
+  predictionCloud: false,
+  citationStyle: "apa",
 };
 
 export const usePreferences = create<PreferencesStore>()(

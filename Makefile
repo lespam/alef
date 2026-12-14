@@ -9,8 +9,8 @@ install: install-backend install-frontend ## Install backend + frontend dependen
 install-backend: ## uv sync (core + light reference extra; EXTRAS=tts|ingest|all for ML pipelines)
 	cd backend && uv sync --extra reference $(if $(EXTRAS),--extra $(EXTRAS),)
 
-reference-data: ## Download offline dictionaries once (WordNet + Wiktionary LANGS="es fr")
-	cd backend && uv run python -m scripts.reference_data "$(or $(LANGS),es fr)"
+reference-data: ## Download offline dictionaries once (WordNet + Wiktionary; LANGS="es fr" adds French)
+	cd backend && uv run python -m scripts.reference_data "$(or $(LANGS),es)"
 
 install-frontend: ## npm install
 	cd frontend && npm install

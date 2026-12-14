@@ -330,7 +330,7 @@ def lookup(
             out["synonyms"] = list(dict.fromkeys(s for e in wikt for s in e["synonyms"]))[:12]
     wikt_ipa = next((e["ipa"] for e in wikt if e.get("ipa")), None)
     if wikt_ipa:
-        out["phonetic"], out["phonetic_source"] = wikt_ipa.strip("[]/ "), "wiktionary"
+        out["phonetic"], out["phonetic_source"] = wikt_ipa.strip("[]/\\ "), "wiktionary"
     else:
         out["phonetic"], out["phonetic_source"] = phonetic_with_source(term, lang)
     if out["phonetic_source"] and out["phonetic_source"] not in out["sources"]:

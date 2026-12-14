@@ -374,6 +374,8 @@ export interface LookupResult {
   language: string;
   syllables: string[];
   phonetic: string | null;
+  /** wiktionary | cmudict | espeak-ng */
+  phonetic_source?: string | null;
   simple_definition: string | null;
   definitions: { pos: string; text: string; examples: string[] }[];
   synonyms: string[];
@@ -387,6 +389,8 @@ export interface LookupResult {
 export interface ReferenceStatus {
   syllables: boolean;
   phonetic: boolean;
+  phonetic_languages?: string;
+  dictionaries?: Record<string, boolean>;
   wordnet: boolean;
   wordnet_reason: string | null;
   cloud: boolean;
@@ -477,4 +481,144 @@ export const studyApi = {
   vocabDelete: (id: string) => request<void>(`/vocabulary/${id}`, { method: "DELETE" }),
   vocabExportUrl: (documentId: string | undefined, format: "md" | "csv") =>
     `/api/vocabulary/export${qs({ document_id: documentId, format })}`,
+};
+
+// ------------------------------------------------------------------- writing studio
+
+export type NodeShape = "rounded" | "pill" | "rectangle" | "diamond" | "circle" | "note";
+export type NodeColor = "blue" | "orange" | "green" | "pink" | "purple" | "yellow";
+
+export interface IdeaData {
+  label: string;
+  shape: NodeShape;
+  color: NodeColor;
+  notes: string;
+  collapsed: boolean;
+  [key: string]: unknown;
+}
+
+export interface MapNode {
+  id: string;
+  type?: string;
+  position: { x: number; y: number };
+  data: IdeaData;
+  [key: string]: unknown;
+}
+
+export interface MapEdge {
+  id: string;
+  source: string;
+  target: string;
+  [key: string]: unknown;
+}
+
+export interface OutlineItem {
+  id: string;
+  node_id: string | null;
+  text: string;
+  notes: string;
+  children: OutlineItem[];
+}
+
+export interface MindMapSummary {
+  id: string;
+  title: string;
+  template: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MindMap extends MindMapSummary {
+  nodes: MapNode[];
+  edges: MapEdge[];
+  outline: OutlineItem[];
+  draft_markdown: string;
+  topic_words: string[];
+}
+
+export interface Prediction {
+  word: string;
+  source: "your writing" | "topic" | "dictionary" | "common" | "ai" | string;
+}
+
+export interface SpellIssue {
+  start: number;
+  end: number;
+  word: string;
+  kind: "spelling" | "repeated";
+  suggestions: string[];
+}
+
+export interface CslName {
+  family?: string;
+  given?: string;
+  literal?: string;
+}
+
+export interface Csl {
+  type?: string;
+  title?: string;
+  author?: CslName[];
+  issued?: { "date-parts": number[][] };
+  "container-title"?: string;
+  publisher?: string;
+  volume?: string;
+  issue?: string;
+  page?: string;
+  DOI?: string;
+  URL?: string;
+  edition?: string;
+  [key: string]: unknown;
+}
+
+export interface Citation {
+  id: string;
+  document_id: string | null;
+  csl: Csl;
+  bibtex_key: string | null;
+  formatted: { apa: string; mla: string; bibtex: string; apa_in_text: string; mla_in_text: string };
+  created_at: string;
+  updated_at: string;
+}
+
+export const writingApi = {
+  templates: (language = "en") => request<{ key: string; label: string }[]>(`/mindmaps/templates${qs({ language })}`),
+  list: () => request<MindMapSummary[]>("/mindmaps"),
+  create: (body: { title?: string; template: string; language?: string }) =>
+    request<MindMap>("/mindmaps", json("POST", body)),
+  get: (id: string) => request<MindMap>(`/mindmaps/${id}`),
+  update: (
+    id: string,
+    patch: Partial<Pick<MindMap, "title" | "nodes" | "edges" | "outline" | "draft_markdown" | "topic_words">>,
+  ) => request<MindMap>(`/mindmaps/${id}`, json("PATCH", patch)),
+  remove: (id: string) => request<void>(`/mindmaps/${id}`, { method: "DELETE" }),
+  toOutline: (id: string) => request<MindMap>(`/mindmaps/${id}/outline`, { method: "POST" }),
+  scaffold: (id: string) => request<{ markdown: string }>(`/mindmaps/${id}/scaffold`),
+  exportUrl: (id: string, part: "all" | "outline" | "draft" = "all") => `/api/mindmaps/${id}/export${qs({ part })}`,
+
+  predict: (body: { text: string; language: string; mind_map_id?: string; limit?: number; cloud?: boolean }, signal?: AbortSignal) =>
+    request<{ predictions: Prediction[]; offline_dictionary: boolean; notice: string | null }>("/writing/predict", {
+      ...json("POST", body),
+      signal,
+    }),
+  spellcheck: (body: { text: string; language: string; ignore?: string[] }) =>
+    request<{ available: boolean; issues: SpellIssue[] }>("/writing/spellcheck", json("POST", body)),
+  sttStatus: () => request<{ local: boolean; model: string; cloud: boolean }>("/stt/status"),
+  transcribe: (blob: Blob, language: string) => {
+    const form = new FormData();
+    form.append("file", blob, "dictation.webm");
+    form.append("language", language);
+    return request<{ text: string; engine: string }>("/stt/transcribe", { method: "POST", body: form });
+  },
+};
+
+export const citationsApi = {
+  list: (documentId?: string) => request<Citation[]>(`/citations${qs({ document_id: documentId })}`),
+  create: (csl: Csl, document_id?: string | null) => request<Citation>("/citations", json("POST", { csl, document_id })),
+  fromDoi: (doi: string) => request<Citation>("/citations/doi", json("POST", { doi })),
+  fromDocument: (document_id: string) => request<Citation>("/citations/from-document", json("POST", { document_id })),
+  update: (id: string, patch: { csl?: Csl; bibtex_key?: string }) => request<Citation>(`/citations/${id}`, json("PATCH", patch)),
+  remove: (id: string) => request<void>(`/citations/${id}`, { method: "DELETE" }),
+  bibliography: (ids: string[], style: "apa" | "mla" | "bibtex") =>
+    request<{ style: string; text: string }>("/citations/bibliography", json("POST", { ids, style })),
 };

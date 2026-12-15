@@ -12,6 +12,7 @@ import { StudyPanel } from "@/components/study/StudyPanel";
 import { useAnnotations, type PlaceTool } from "@/lib/stores/annotations";
 import { useStudy } from "@/lib/stores/study";
 import { usePreferences } from "@/lib/stores/preferences";
+import { useLocked } from "@/lib/stores/profile";
 import { useReader } from "@/lib/stores/reader";
 import { readAloud } from "@/lib/tts/controller";
 
@@ -66,6 +67,7 @@ const PLACE_TOOLS: { id: PlaceTool; label: string; d: string }[] = [
 
 export function Reader({ documentId }: { documentId: string }) {
   const r = useReader();
+  const aiLocked = useLocked("ai_chat");
   const setPref = usePreferences((s) => s.set);
   const focusStrip = usePreferences((s) => s.focusStrip);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -210,7 +212,7 @@ export function Reader({ documentId }: { documentId: string }) {
           ? [{ id: "zones", label: "Zones", content: <ZonePanel /> }]
           : [
               { id: "notes", label: "Notes", content: <NotesPanel /> },
-              { id: "ai", label: "Ask AI", content: <CopilotPanel /> },
+              ...(aiLocked ? [] : [{ id: "ai", label: "Ask AI", content: <CopilotPanel /> }]),
               { id: "study", label: "Study", content: <StudyPanel /> },
             ]
       }

@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
 from app.api.deps import Session
+from app.api.locks import no_active_profile, require
 from app.api.schemas import (
     AIAnswer,
     AIIndexIn,
@@ -55,7 +56,7 @@ async def status(session: Session, document_id: str | None = None) -> dict:
     }
 
 
-@router.put("/routes/{task}")
+@router.put("/routes/{task}", dependencies=[no_active_profile])
 async def set_route(task: str, body: AIRouteIn, session: Session) -> dict:
     if task not in routing.TASKS:
         raise HTTPException(status_code=404, detail="Unknown task")
@@ -71,12 +72,12 @@ async def set_route(task: str, body: AIRouteIn, session: Session) -> dict:
     return {"task": task, "provider": body.provider, "model": body.model.strip()}
 
 
-@router.put("/settings")
+@router.put("/settings", dependencies=[no_active_profile])
 async def set_settings(body: AISettingsIn, session: Session) -> dict:
     return await routing.set_ai_settings(session, **body.model_dump())
 
 
-@router.post("/index")
+@router.post("/index", dependencies=[require("ai_chat")])
 async def build_index(body: AIIndexIn, session: Session) -> dict:
     try:
         return await rag.index(session, body.document_id)
@@ -102,7 +103,7 @@ async def _chat(route: routing.Route, system: str, messages: list[dict]) -> str:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
-@router.post("/ask", response_model=AIAnswer)
+@router.post("/ask", response_model=AIAnswer, dependencies=[require("ai_chat")])
 async def ask(body: AskIn, session: Session) -> dict:
     avail = await asyncio.to_thread(providers.availability)
     route = await _route(session, "rag_chat", avail)
@@ -156,7 +157,7 @@ async def ask(body: AskIn, session: Session) -> dict:
     }
 
 
-@router.post("/summarize", response_model=AIAnswer)
+@router.post("/summarize", response_model=AIAnswer, dependencies=[require("ai_chat")])
 async def summarize(body: SummarizeIn, session: Session) -> dict:
     title = ""
     text_ = (body.text or "").strip()
@@ -193,7 +194,7 @@ async def summarize(body: SummarizeIn, session: Session) -> dict:
     }
 
 
-@router.post("/explain", response_model=AIAnswer)
+@router.post("/explain", response_model=AIAnswer, dependencies=[require("ai_chat")])
 async def explain(body: ExplainIn, session: Session) -> dict:
     route = await _route(session, "socratic_tutor")
     answer = await _chat(

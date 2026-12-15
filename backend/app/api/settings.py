@@ -3,6 +3,7 @@ import asyncio
 from fastapi import APIRouter, HTTPException
 
 from app.api.deps import Session
+from app.api.locks import no_active_profile
 from app.api.schemas import KeyTestOut, SecretIn, SecretStatus, TTSPrefs
 from app.services import secrets
 from app.services.tts import gemini_engine, service
@@ -24,7 +25,7 @@ async def list_keys() -> list[dict]:
     return [secrets.status(n) for n in API_KEYS]
 
 
-@router.put("/keys/{name}", response_model=SecretStatus)
+@router.put("/keys/{name}", response_model=SecretStatus, dependencies=[no_active_profile])
 async def put_key(name: str, body: SecretIn) -> dict:
     """Save a key. Gemini keys are verified first; a key Google rejects is not saved.
     If Google can't be reached (offline), the key is saved and verified on first use."""
@@ -39,7 +40,7 @@ async def put_key(name: str, body: SecretIn) -> dict:
     return secrets.status(name)
 
 
-@router.delete("/keys/{name}", response_model=SecretStatus)
+@router.delete("/keys/{name}", response_model=SecretStatus, dependencies=[no_active_profile])
 async def delete_key(name: str) -> dict:
     _known(name)
     secrets.delete_secret(name)
@@ -63,7 +64,7 @@ async def get_tts(session: Session) -> TTSPrefs:
     return TTSPrefs(**(await service.get_prefs(session)).__dict__)
 
 
-@router.put("/tts", response_model=TTSPrefs)
+@router.put("/tts", response_model=TTSPrefs, dependencies=[no_active_profile])
 async def put_tts(body: TTSPrefs, session: Session) -> TTSPrefs:
     prefs = await service.set_prefs(session, **body.model_dump())
     return TTSPrefs(**prefs.__dict__)

@@ -9,6 +9,7 @@ from fastapi.responses import RedirectResponse, Response
 
 from app.api.deps import Session
 from app.api.library import _detail, _ingest_in_background
+from app.api.locks import require
 from app.api.schemas import (
     DocumentDetail,
     DriveAuthorizeIn,
@@ -32,7 +33,7 @@ from app.models import Connector, SyncRecord
 from app.services import ingest, secrets, vault
 from app.services.connectors import gdrive, obsidian, opds
 
-router = APIRouter(tags=["connectors"])
+router = APIRouter(tags=["connectors"], dependencies=[require("connectors")])
 
 
 def _opts(o: ExportOptionsIn) -> vault.ExportOptions:

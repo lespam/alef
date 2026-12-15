@@ -62,6 +62,7 @@ MAX_IMPORT_BYTES = 512 * 1024 * 1024
 MIME_BY_EXT = {
     ".md": "text/markdown",
     ".canvas": "application/json",
+    ".excalidraw": "application/json",
     ".pdf": "application/pdf",
     ".epub": "application/epub+zip",
     ".docx": DOCX,

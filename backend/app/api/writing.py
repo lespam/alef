@@ -5,6 +5,7 @@ from fastapi.responses import Response
 from sqlalchemy import select
 
 from app.api.deps import Session
+from app.api.locks import require
 from app.api.schemas import (
     MindMapIn,
     MindMapOut,
@@ -137,7 +138,9 @@ async def export_map(map_id: str, session: Session, part: str = "all") -> Respon
 # ---------------------------------------------------------------- writing aids
 
 
-@router.post("/writing/predict", response_model=PredictOut)
+@router.post(
+    "/writing/predict", response_model=PredictOut, dependencies=[require("word_prediction")]
+)
 async def predict(body: PredictIn, session: Session) -> dict:
     topic: list[str] = []
     own = body.text
@@ -168,7 +171,7 @@ async def predict(body: PredictIn, session: Session) -> dict:
     }
 
 
-@router.post("/writing/spellcheck", response_model=SpellOut)
+@router.post("/writing/spellcheck", response_model=SpellOut, dependencies=[require("spell_check")])
 async def spellcheck(body: SpellIn) -> dict:
     return await asyncio.to_thread(prediction.spellcheck, body.text, body.language, body.ignore)
 
@@ -178,7 +181,7 @@ async def stt_status() -> dict:
     return await asyncio.to_thread(stt.status)
 
 
-@router.post("/stt/transcribe", response_model=SttOut)
+@router.post("/stt/transcribe", response_model=SttOut, dependencies=[require("dictation")])
 async def transcribe(
     file: UploadFile = File(...),  # noqa: B008
     language: str = Form(""),

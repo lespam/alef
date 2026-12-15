@@ -54,6 +54,7 @@ backend/      Python 3.11+, FastAPI, async SQLAlchemy, SQLite (+FTS5)
                         "keep my notes" marker merge; shared by Obsidian and Drive
       connectors/       obsidian (vault export + zip), gdrive (OAuth PKCE, sync, import;
                         plain httpx), opds (OPDS 1.x Atom + 2.0 JSON browse/search/download)
+      profiles.py       exam profiles: FEATURES, scrypt passwords, unlock rate limit, timing
   scripts/init_db.py, scripts/reference_data.py (WordNet + Wiktionary downloads)
   tests/          pytest; conftest points LUMINA_DATA_DIR at a temp dir
 frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zustand
@@ -67,7 +68,11 @@ frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zu
                     SelectionPill, AnnotationEditor (popover per type), NotesPanel
     settings/       VoiceSettings (Gemini key, engines, default voice), AISettings
                     (providers, Claude/OpenAI keys, cloud fallback, task routes, indexing),
-                    ConnectorSettings (#connections: Obsidian vault, Google Drive)
+                    ConnectorSettings (#connections: Obsidian vault, Google Drive),
+                    ProfileSettings (#profiles: create / start exam profiles)
+    sketch/         SketchLibrary (/sketch), SketchBoard (/sketch/[id]), ExcalidrawCanvas
+                    (next/dynamic, ssr off; autosave on element version change)
+    ProfileBanner   active exam profile: name, locks, countdown, leave with password
     catalogs/       FindBooks (/catalogs: OPDS catalogs + Google Drive import)
     ai/             CopilotPanel (reader "Ask AI" tab), AnswerText (safe mini-Markdown +
                     clickable [n] citations)
@@ -82,10 +87,12 @@ frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zu
                   state, tts = live playback, annotations = notes + word selection +
                   placement tool + dictionary request, study = Cornell + vocab of the open
                   document, writing = editor bridge for side panels, copilot = AI chat,
-                  inspector = open a drawer tab programmatically), tts/ (controller.ts, units.ts,
+                  inspector = open a drawer tab programmatically, profile = active exam
+                  profile + useLocked(feature)), tts/ (controller.ts, units.ts,
                   speak.ts = one-off speech), writing/dictation.ts
 extension/    Manifest V3 companion ("Read & Clip the Web"), plain ES modules, no build step
 Makefile      Single entry point for dev commands
+docker-compose.yml  backend + frontend (+ `--profile ollama`); data in volume `lumina-data`
 ```
 
 The three packages are **decoupled**: they only talk over HTTP (`/api/*`).
@@ -107,6 +114,7 @@ Never import across packages. Shared contracts are documented here and mirrored 
 | Frontend type check | `make typecheck` |
 | Frontend build | `make build` |
 | Everything CI runs | `make check` |
+| Containers | `docker compose up --build` → http://localhost:3000 (`--profile ollama` adds local AI; `LUMINA_EXTRAS`, `OBSIDIAN_VAULT` env) |
 | Extension | `chrome://extensions` → Developer mode → Load unpacked → `extension/` |
 
 The Next.js dev server rewrites `/api/*` to `LUMINA_API_URL` (default
@@ -183,6 +191,7 @@ The Next.js dev server rewrites `/api/*` to `LUMINA_API_URL` (default
 | `mind_maps` | Writing Studio | `title`, `template`, `nodes`/`edges` (React Flow JSON), `outline` JSON tree, `draft_markdown`, `topic_words` |
 | `citations` | APA/MLA/BibTeX source | `document_id`, `csl` (CSL-JSON), `bibtex_key` |
 | `accommodation_profiles` | Exam/focus locks | `name`, `password_hash` (hashlib.scrypt), `locked_features` JSON, `time_limit_minutes`, `is_active`, `activated_at`, `reader_prefs` |
+| `sketch_boards` | Excalidraw boards | `title`, `document_id` (SET NULL), `scene` JSON `{elements, appState, files}` |
 | `ai_routes` | Per-task model routing | `task` PK, `provider` (ollama/gemini/anthropic/openai), `model`, `params` |
 | `zone_embeddings` | RAG vectors | `zone_id` PK, `model`, `dim`, `vector` (float32 bytes), `text_sha256` |
 | `sync_records` | Connector bookkeeping | `connector` (obsidian/google_drive), `entity_type`, `entity_id`, `remote_id`, `remote_path`, `content_sha256`, `remote_modified_at`, `synced_at` |
@@ -371,6 +380,20 @@ voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in au
 - Bookshare is not included: its API needs a partner key and agreement.
 - No Google client libraries: Drive is plain httpx so tests use `httpx.MockTransport`.
 
+### Exam profiles and sketches (Step 5c)
+- **Features** (`profiles.FEATURES`): ai_chat, dictionary, translation, word_prediction,
+  spell_check, calculator, tts, dictation, connectors. Gating = `app/api/locks.py`:
+  `require("<feature>")` as a route (or router) dependency → 403 naming the profile.
+  Translation is dropped from lookups (dictionary stays) when only it is locked.
+  `no_active_profile` freezes profile CRUD, API keys, TTS and AI settings while one is active.
+- One active profile at a time. Activation needs no password; leaving needs it (scrypt,
+  `hmac.compare_digest`; 5 wrong tries → 30 s lockout, in memory). `time_limit_minutes` only
+  drives the countdown (`ends_at`, `time_up`); locks stay until someone leaves the profile.
+- `reader_prefs` (captured from the current preferences when created) are applied to
+  `usePreferences` when the profile starts. The UI hides locked tools via `useLocked`.
+- **Sketches**: scene cleaned on save (deleted elements and volatile appState dropped), ≤ 20 MB.
+  Exports: PNG / SVG / `.excalidraw` client-side; Obsidian/Drive get `Sketches/<title>.excalidraw`.
+
 ### Migrations
 Step 1 uses `Base.metadata.create_all` (`make init-db`, also run on API startup).
 Introduce Alembic before the first schema change that must preserve user data.
@@ -437,7 +460,9 @@ Implemented:
   `GET /api/opds/browse?url=`, `GET /api/opds/search?url=&q=`, `POST /api/opds/import`
   {href, title, authors, language, entry_id} → 202 + document
 
-Planned: `/api/profiles/*` (Step 5c).
+- `GET|POST /api/profiles`, `PATCH|DELETE /api/profiles/{id}`, `GET /api/profiles/active`,
+  `POST /api/profiles/{id}/activate`, `POST /api/profiles/deactivate` {password}
+- `GET|POST /api/sketches`, `GET|PATCH|DELETE /api/sketches/{id}`
 
 ## 6. Design system
 
@@ -472,7 +497,7 @@ tracking −0.02–0.2em, word spacing 0–0.6em, measure 40–100ch, Bionic tog
 Reading surfaces must use the `.reading-surface` class so these apply.
 
 Layout: collapsible left rail (Library, Bookmarks, Find Books, Extracted Notes, Mind Maps,
-Writing Studio) → top bar → main canvas → toggleable right Inspector drawer.
+Writing Studio, Sketches, Settings) → exam banner → top bar → main canvas → toggleable right Inspector drawer.
 
 ## 7. Build plan & status
 
@@ -483,7 +508,7 @@ Writing Studio) → top bar → main canvas → toggleable right Inspector drawe
   - [x] **4a** 8 annotation kinds, 6 semantic highlighters + 2 circles, bubble quizzes, voice notes, Notes panel, study-outline extraction, read highlights / selection aloud
   - [x] **4b** Cornell notes, Vocabulary Builder, dictionary (offline + Gemini translation), Talking Calculator
   - [x] **4c** React Flow mind map → outline → split-screen draft, word prediction, speak-as-you-type, dictation, talking spell-check, APA/MLA/BibTeX citations; Spanish/French offline dictionaries and multilingual IPA
-- [ ] **Step 5** split in three blocks:
+- [x] **Step 5** split in three blocks:
   - [x] **5a** AI routing (local-first, cloud fallback), hybrid RAG with page citations, Ask AI panel, summarize / explain with AI, AI settings
   - [x] **5b** Obsidian exporter (+ canvas, zip), Google Drive OAuth backup + import, OPDS catalogs (Bookshare not included)
-  - [ ] **5c** accommodation / exam locks, Excalidraw sketch boards, `docker-compose.yml`
+  - [x] **5c** accommodation / exam locks (server-side), Excalidraw sketch boards, `docker-compose.yml`

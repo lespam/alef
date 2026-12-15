@@ -14,7 +14,9 @@ from app.api import (
     cornell,
     health,
     library,
+    profiles,
     reference,
+    sketches,
     tts,
     vocabulary,
     writing,
@@ -61,6 +63,8 @@ def create_app() -> FastAPI:
     app.include_router(citations.router, prefix="/api")
     app.include_router(ai.router, prefix="/api")
     app.include_router(connectors.router, prefix="/api")
+    app.include_router(profiles.router, prefix="/api")
+    app.include_router(sketches.router, prefix="/api")
     return app
 
 

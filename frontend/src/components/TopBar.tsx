@@ -5,16 +5,19 @@ import { useState } from "react";
 import { Icon } from "@/components/Icon";
 import { TalkingCalculator } from "@/components/TalkingCalculator";
 import { usePreferences } from "@/lib/stores/preferences";
+import { useLocked } from "@/lib/stores/profile";
 
 export function TopBar({ children }: { children?: React.ReactNode }) {
   const theme = usePreferences((s) => s.theme);
   const inspectorOpen = usePreferences((s) => s.inspectorOpen);
   const set = usePreferences((s) => s.set);
   const [calc, setCalc] = useState(false);
+  const calcLocked = useLocked("calculator");
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-1 border-b border-line px-3">
       <div className="flex min-w-0 flex-1 items-center gap-1">{children}</div>
+      {!calcLocked && (
       <button
         type="button"
         onClick={() => setCalc(!calc)}
@@ -24,7 +27,8 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
       >
         <Icon name="calculator" />
       </button>
-      {calc && <TalkingCalculator onClose={() => setCalc(false)} />}
+      )}
+      {calc && !calcLocked && <TalkingCalculator onClose={() => setCalc(false)} />}
       <button
         type="button"
         onClick={() => set("theme", theme === "dark" ? "paper" : "dark")}

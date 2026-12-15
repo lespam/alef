@@ -810,3 +810,52 @@ export const opdsApi = {
   importBook: (body: { href: string; title: string; authors: string[]; language: string | null; entry_id: string }) =>
     request<DocumentDetail>("/opds/import", json("POST", body)),
 };
+
+// --------------------------------------------------- profiles and sketches (Step 5c)
+
+export interface AccommodationProfile {
+  id: string;
+  name: string;
+  locked_features: string[];
+  time_limit_minutes: number | null;
+  reader_prefs: Record<string, unknown>;
+  is_active: boolean;
+}
+
+export interface ActiveProfileState {
+  profile: AccommodationProfile | null;
+  locked: string[];
+  ends_at: string | null;
+  remaining_s: number | null;
+  time_up: boolean;
+  features: Record<string, string>;
+}
+
+export interface SketchSummary {
+  id: string;
+  title: string;
+  document_id: string | null;
+  updated_at: string;
+}
+
+export interface Sketch extends SketchSummary {
+  scene: { elements?: unknown[]; appState?: Record<string, unknown>; files?: Record<string, unknown> };
+}
+
+export const profilesApi = {
+  list: () => request<AccommodationProfile[]>("/profiles"),
+  active: () => request<ActiveProfileState>("/profiles/active"),
+  create: (body: { name: string; password: string; locked_features: string[]; time_limit_minutes: number | null; reader_prefs: Record<string, unknown> }) =>
+    request<AccommodationProfile>("/profiles", json("POST", body)),
+  remove: (id: string) => request<void>(`/profiles/${id}`, { method: "DELETE" }),
+  activate: (id: string) => request<ActiveProfileState>(`/profiles/${id}/activate`, { method: "POST" }),
+  deactivate: (password: string) => request<ActiveProfileState>("/profiles/deactivate", json("POST", { password })),
+};
+
+export const sketchesApi = {
+  list: () => request<SketchSummary[]>("/sketches"),
+  get: (id: string) => request<Sketch>(`/sketches/${id}`),
+  create: (title: string, document_id?: string | null) => request<Sketch>("/sketches", json("POST", { title, document_id: document_id ?? null })),
+  update: (id: string, body: { title?: string; scene?: Sketch["scene"] }) => request<SketchSummary>(`/sketches/${id}`, json("PATCH", body)),
+  remove: (id: string) => request<void>(`/sketches/${id}`, { method: "DELETE" }),
+};

@@ -28,6 +28,7 @@ from app.models import (
     Document,
     HighlightColor,
     MindMap,
+    SketchBoard,
     VocabularyEntry,
 )
 from app.services import writing
@@ -364,6 +365,7 @@ class ExportOptions:
     mindmaps: bool = True
     audio: bool = True
     originals: bool = False  # the imported files themselves (Drive backup)
+    sketches: bool = True
 
 
 def _link(path: str) -> str:
@@ -439,4 +441,23 @@ async def render_all(session: AsyncSession, opts: ExportOptions | None = None) -
             canvas_link = str(Path(canvas_path).name)
             files.append(render_mindmap(m, md_path, canvas_link))
             files.append(render_canvas(m, canvas_path))
+    if opts.sketches:
+        for sk in await session.scalars(select(SketchBoard).order_by(SketchBoard.created_at)):
+            path = names.take("Sketches", sk.title, sk.id, ".excalidraw")
+            files.append(render_sketch(sk, path))
     return files
+
+
+def render_sketch(sk: SketchBoard, path: str) -> VaultFile:
+    """Plain .excalidraw JSON: opens in excalidraw.com and the Obsidian Excalidraw plugin."""
+    scene = sk.scene or {}
+    data = {
+        "type": "excalidraw",
+        "version": 2,
+        "source": "https://github.com/lespam/alef",
+        "elements": scene.get("elements") or [],
+        "appState": scene.get("appState") or {},
+        "files": scene.get("files") or {},
+    }
+    content = json.dumps(data, ensure_ascii=False, indent=2).encode()
+    return VaultFile(path, "sketch", sk.id, content, markdown=False)

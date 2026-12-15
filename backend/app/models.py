@@ -356,6 +356,19 @@ class MindMap(TimestampMixin, Base):
     topic_words: Mapped[list[Any]] = mapped_column(default=list)
 
 
+class SketchBoard(TimestampMixin, Base):
+    """Excalidraw sketch board (Step 5c). ``scene`` = {elements, appState, files}."""
+
+    __tablename__ = "sketch_boards"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    title: Mapped[str] = mapped_column(String(512))
+    document_id: Mapped[str | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL"), index=True
+    )
+    scene: Mapped[dict[str, Any]] = mapped_column(default=dict)
+
+
 class Citation(TimestampMixin, Base):
     __tablename__ = "citations"
 

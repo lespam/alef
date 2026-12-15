@@ -13,6 +13,7 @@ const ITEMS: { id: string; label: string; icon: IconName; href: string | null }[
   { id: "notes", label: "Extracted Notes", icon: "notes", href: "/study" },
   { id: "mindmaps", label: "Mind Maps", icon: "mindmap", href: "/write" },
   { id: "writing", label: "Writing Studio", icon: "pen", href: "/write" },
+  { id: "sketches", label: "Sketches", icon: "sketch", href: "/sketch" },
   { id: "settings", label: "Settings", icon: "gear", href: "/settings" },
 ];
 

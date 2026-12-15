@@ -1,0 +1,43 @@
+# LuminaRead in containers: `docker compose up --build`, then open http://localhost:3000
+# Local AI too: `docker compose --profile ollama up --build`, then
+#   docker compose exec ollama ollama pull llama3.1:8b && docker compose exec ollama ollama pull nomic-embed-text
+# Offline dictionaries, once: docker compose exec backend uv run --no-sync python scripts/reference_data.py es
+services:
+  backend:
+    build:
+      context: ./backend
+      args:
+        EXTRAS: ${LUMINA_EXTRAS:-reference,stt}
+    environment:
+      LUMINA_OLLAMA_BASE_URL: http://ollama:11434
+      LUMINA_GEMINI_API_KEY: ${LUMINA_GEMINI_API_KEY:-}
+      LUMINA_CORS_ORIGINS: '["http://localhost:3000"]'
+    volumes:
+      - lumina-data:/data
+      # Obsidian export: mount your vault and set the vault folder to /vault in Settings.
+      - ${OBSIDIAN_VAULT:-./vault}:/vault
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        LUMINA_API_URL: http://backend:8000
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    volumes:
+      - ollama-models:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  lumina-data:
+  ollama-models:

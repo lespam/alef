@@ -3,6 +3,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select
 
 from app.api.deps import Session
+from app.api.locks import require
 from app.api.schemas import (
     AnnotationIn,
     AnnotationOut,
@@ -192,7 +193,11 @@ async def update_color(key: str, body: HighlightColorPatch, session: Session) ->
     return c
 
 
-@router.post("/annotations/{annotation_id}/transcribe", response_model=AnnotationOut)
+@router.post(
+    "/annotations/{annotation_id}/transcribe",
+    response_model=AnnotationOut,
+    dependencies=[require("dictation")],
+)
 async def transcribe_voice_note(
     annotation_id: str, session: Session, language: str = "", cloud: bool = True
 ) -> AnnotationOut:

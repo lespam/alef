@@ -4,6 +4,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 
 import { Icon } from "@/components/Icon";
 import { writingApi, type Prediction } from "@/lib/api";
+import { useLocked } from "@/lib/stores/profile";
 import { usePreferences } from "@/lib/stores/preferences";
 import { useWriting } from "@/lib/stores/writing";
 import { speak, stopSpeaking } from "@/lib/tts/speak";
@@ -28,7 +29,8 @@ export const DraftEditor = forwardRef<DraftEditorHandle, {
   const ref = useRef<HTMLTextAreaElement>(null);
   const lang = usePreferences((s) => s.writingLanguage);
   const echo = usePreferences((s) => s.speakAsYouType);
-  const showPredictions = usePreferences((s) => s.wordPrediction);
+  const predictionsOn = usePreferences((s) => s.wordPrediction);
+  const showPredictions = predictionsOn && !useLocked("word_prediction");
   const cloud = usePreferences((s) => s.predictionCloud);
   const setBridge = useWriting((s) => s.setBridge);
   const [predictions, setPredictions] = useState<Prediction[]>([]);

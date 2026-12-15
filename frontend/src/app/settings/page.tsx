@@ -1,6 +1,7 @@
 import { AppShell } from "@/components/AppShell";
 import { AISettings } from "@/components/settings/AISettings";
 import { ConnectorSettings } from "@/components/settings/ConnectorSettings";
+import { ProfileSettings } from "@/components/settings/ProfileSettings";
 import { VoiceSettings } from "@/components/settings/VoiceSettings";
 
 export default function SettingsPage() {
@@ -9,6 +10,7 @@ export default function SettingsPage() {
       <VoiceSettings />
       <AISettings />
       <ConnectorSettings />
+      <ProfileSettings />
     </AppShell>
   );
 }

@@ -652,6 +652,7 @@ class ExportOptionsIn(BaseModel):
     mindmaps: bool = True
     audio: bool = True
     originals: bool = False
+    sketches: bool = True
 
 
 class ObsidianConfigIn(BaseModel):
@@ -779,3 +780,68 @@ class OPDSImportIn(BaseModel):
     authors: list[str] = Field(default_factory=list)
     language: str | None = Field(default=None, max_length=16)
     entry_id: str | None = Field(default=None, max_length=1024)
+
+
+# --------------------------------------------------- profiles and sketches (Step 5c)
+
+
+class ProfileIn(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=4, max_length=256)
+    locked_features: list[str] = Field(default_factory=list)
+    time_limit_minutes: int | None = Field(default=None, ge=1, le=600)
+    reader_prefs: dict[str, Any] = Field(default_factory=dict)
+
+
+class ProfilePatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    password: str | None = Field(default=None, min_length=4, max_length=256)
+    locked_features: list[str] | None = None
+    time_limit_minutes: int | None = Field(default=None, ge=0, le=600)  # 0 = no limit
+    reader_prefs: dict[str, Any] | None = None
+
+
+class ProfileOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    name: str
+    locked_features: list[str]
+    time_limit_minutes: int | None
+    reader_prefs: dict[str, Any]
+    is_active: bool
+
+
+class UnlockIn(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+
+
+class ActiveProfile(BaseModel):
+    profile: ProfileOut | None
+    locked: list[str]
+    ends_at: str | None = None
+    remaining_s: int | None = None
+    time_up: bool = False
+    features: dict[str, str]
+
+
+class SketchIn(BaseModel):
+    title: str = Field(default="Untitled sketch", min_length=1, max_length=512)
+    document_id: str | None = None
+    scene: dict[str, Any] = Field(default_factory=dict)
+
+
+class SketchPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=512)
+    scene: dict[str, Any] | None = None
+
+
+class SketchSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    title: str
+    document_id: str | None
+    updated_at: datetime
+
+
+class SketchOut(SketchSummary):
+    scene: dict[str, Any]

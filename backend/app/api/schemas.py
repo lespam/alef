@@ -1,7 +1,7 @@
 """Pydantic response models shared by API routers."""
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -640,3 +640,142 @@ class AIAnswer(BaseModel):
     local: bool
     note: str | None = None
     notice: str | None = None
+
+
+# --------------------------------------------------------------- connectors (Step 5b)
+
+
+class ExportOptionsIn(BaseModel):
+    documents: bool = True
+    cornell: bool = True
+    vocabulary: bool = True
+    mindmaps: bool = True
+    audio: bool = True
+    originals: bool = False
+
+
+class ObsidianConfigIn(BaseModel):
+    vault_path: str = Field(min_length=1, max_length=1024)
+
+
+class ObsidianExportIn(BaseModel):
+    options: ExportOptionsIn = Field(default_factory=ExportOptionsIn)
+    overwrite: bool = False
+
+
+class ObsidianStatus(BaseModel):
+    vault_path: str | None
+    vault_ok: bool
+    problem: str | None = None
+    last_export: dict[str, Any] | None = None
+
+
+class ObsidianExportOut(BaseModel):
+    written: list[str]
+    unchanged: int
+    conflicts: list[str]
+    moved: list[str]
+
+
+class DriveClientIn(BaseModel):
+    client_json: str = Field(min_length=10, max_length=20000)
+
+
+class DriveAuthorizeIn(BaseModel):
+    origin: str = Field(min_length=8, max_length=300)
+    allow_import: bool = False
+
+
+class DriveStatus(BaseModel):
+    client_configured: bool
+    client_id_hint: str | None
+    connected: bool
+    account: str | None = None
+    can_import: bool
+    last_sync: dict[str, Any] | None = None
+
+
+class DriveSyncIn(BaseModel):
+    options: ExportOptionsIn = Field(default_factory=ExportOptionsIn)
+    overwrite: bool = False
+
+
+class DriveSyncOut(BaseModel):
+    uploaded: list[str]
+    unchanged: int
+    conflicts: list[str]
+    merged: list[str]
+
+
+class DriveFile(BaseModel):
+    id: str
+    name: str
+    mimeType: str  # noqa: N815 - Drive field name
+    size: str | None = None
+    modifiedTime: str | None = None  # noqa: N815
+
+
+class DriveFileList(BaseModel):
+    files: list[DriveFile]
+    next_page_token: str | None = None
+
+
+class DriveImportIn(BaseModel):
+    file_id: str = Field(min_length=1, max_length=256)
+    language: str = "en"
+
+
+class OPDSFeedIn(BaseModel):
+    url: str = Field(min_length=8, max_length=2048)
+    title: str | None = Field(default=None, max_length=200)
+    username: str | None = Field(default=None, max_length=200)
+    password: str | None = Field(default=None, max_length=512)
+
+
+class OPDSFeedOut(BaseModel):
+    id: str
+    url: str
+    title: str
+    username: str | None = None
+    has_password: bool = False
+
+
+class OPDSAcquisition(BaseModel):
+    href: str
+    type: str
+    title: str | None = None
+    size: int | None = None
+    importable: bool
+    open_access: bool
+
+
+class OPDSEntry(BaseModel):
+    id: str
+    title: str
+    kind: Literal["navigation", "publication"]
+    href: str | None = None
+    authors: list[str] = Field(default_factory=list)
+    summary: str | None = None
+    language: str | None = None
+    image: str | None = None
+    acquisitions: list[OPDSAcquisition] = Field(default_factory=list)
+
+
+class OPDSFeedPage(BaseModel):
+    url: str
+    title: str
+    entries: list[OPDSEntry]
+    next: str | None = None
+    previous: str | None = None
+    up: str | None = None
+    start: str | None = None
+    search: str | None = None
+    search_is_description: bool = False
+
+
+class OPDSImportIn(BaseModel):
+    href: str = Field(min_length=8, max_length=4096)
+    title: str | None = Field(default=None, max_length=512)
+    authors: list[str] = Field(default_factory=list)
+    language: str | None = Field(default=None, max_length=16)
+    entry_id: str | None = Field(default=None, max_length=1024)

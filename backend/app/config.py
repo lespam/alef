@@ -24,7 +24,6 @@ class Settings(BaseSettings):
     whisper_model: str = "base"
 
     obsidian_vault_path: Path | None = None
-    google_oauth_client_file: Path | None = None
 
     @property
     def documents_dir(self) -> Path:

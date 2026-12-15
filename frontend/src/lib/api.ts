@@ -687,3 +687,126 @@ export const aiApi = {
   explain: (body: { text: string; context?: string; language: string; level: AILevel }) =>
     request<AIAnswer>("/ai/explain", json("POST", body)),
 };
+
+// ------------------------------------------------------------ connectors (Step 5b)
+
+export interface ExportOptions {
+  documents: boolean;
+  cornell: boolean;
+  vocabulary: boolean;
+  mindmaps: boolean;
+  audio: boolean;
+  originals: boolean;
+}
+
+export interface ObsidianStatus {
+  vault_path: string | null;
+  vault_ok: boolean;
+  problem: string | null;
+  last_export: { at: string; written: number; unchanged: number; conflicts: number } | null;
+}
+
+export interface ObsidianExportResult {
+  written: string[];
+  unchanged: number;
+  conflicts: string[];
+  moved: string[];
+}
+
+export interface DriveStatus {
+  client_configured: boolean;
+  client_id_hint: string | null;
+  connected: boolean;
+  account: string | null;
+  can_import: boolean;
+  last_sync: { at: string; uploaded: number; unchanged: number; conflicts: number } | null;
+}
+
+export interface DriveSyncResult {
+  uploaded: string[];
+  unchanged: number;
+  conflicts: string[];
+  merged: string[];
+}
+
+export interface DriveFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: string | null;
+  modifiedTime: string | null;
+}
+
+export interface OPDSFeedInfo {
+  id: string;
+  url: string;
+  title: string;
+  username: string | null;
+  has_password: boolean;
+}
+
+export interface OPDSAcquisition {
+  href: string;
+  type: string;
+  title: string | null;
+  size: number | null;
+  importable: boolean;
+  open_access: boolean;
+}
+
+export interface OPDSEntry {
+  id: string;
+  title: string;
+  kind: "navigation" | "publication";
+  href: string | null;
+  authors: string[];
+  summary: string | null;
+  language: string | null;
+  image: string | null;
+  acquisitions: OPDSAcquisition[];
+}
+
+export interface OPDSFeedPage {
+  url: string;
+  title: string;
+  entries: OPDSEntry[];
+  next: string | null;
+  previous: string | null;
+  up: string | null;
+  start: string | null;
+  search: string | null;
+  search_is_description: boolean;
+}
+
+export const connectorsApi = {
+  obsidian: () => request<ObsidianStatus>("/connectors/obsidian"),
+  setVault: (vault_path: string) => request<ObsidianStatus>("/connectors/obsidian", json("PUT", { vault_path })),
+  exportObsidian: (options?: Partial<ExportOptions>, overwrite = false) =>
+    request<ObsidianExportResult>("/connectors/obsidian/export", json("POST", { options: options ?? {}, overwrite })),
+  zipUrl: "/api/connectors/obsidian/export.zip",
+
+  drive: () => request<DriveStatus>("/connectors/gdrive"),
+  setDriveClient: (client_json: string) => request<DriveStatus>("/connectors/gdrive/client", json("PUT", { client_json })),
+  forgetDriveClient: () => request<DriveStatus>("/connectors/gdrive/client", { method: "DELETE" }),
+  authorizeDrive: (origin: string, allow_import: boolean) =>
+    request<{ url: string }>("/connectors/gdrive/authorize", json("POST", { origin, allow_import })),
+  disconnectDrive: () => request<DriveStatus>("/connectors/gdrive", { method: "DELETE" }),
+  syncDrive: (options?: Partial<ExportOptions>, overwrite = false) =>
+    request<DriveSyncResult>("/connectors/gdrive/sync", json("POST", { options: options ?? {}, overwrite })),
+  driveFiles: (q = "", pageToken?: string) =>
+    request<{ files: DriveFile[]; next_page_token: string | null }>(`/connectors/gdrive/files${qs({ q, page_token: pageToken })}`),
+  importFromDrive: (file_id: string, language: string) =>
+    request<DocumentDetail>("/connectors/gdrive/import", json("POST", { file_id, language })),
+};
+
+export const opdsApi = {
+  feeds: () => request<OPDSFeedInfo[]>("/opds/feeds"),
+  suggested: () => request<{ title: string; url: string; description: string }[]>("/opds/suggested"),
+  addFeed: (body: { url: string; title?: string; username?: string; password?: string }) =>
+    request<OPDSFeedInfo>("/opds/feeds", json("POST", body)),
+  removeFeed: (id: string) => request<void>(`/opds/feeds/${id}`, { method: "DELETE" }),
+  browse: (url: string) => request<OPDSFeedPage>(`/opds/browse${qs({ url })}`),
+  search: (url: string, q: string) => request<OPDSFeedPage>(`/opds/search${qs({ url, q })}`),
+  importBook: (body: { href: string; title: string; authors: string[]; language: string | null; entry_id: string }) =>
+    request<DocumentDetail>("/opds/import", json("POST", body)),
+};

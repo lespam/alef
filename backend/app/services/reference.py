@@ -71,6 +71,10 @@ def syllables(term: str, lang: str = "en") -> list[str]:
                 parts[-1] += part
             elif part:
                 parts.append(part)
+        # A leading fragment with no vowel ("s-tom-a-ta") joins the syllable after it.
+        if len(parts) > 1 and not _VOWEL.search(parts[0]):
+            first = parts.pop(0)
+            parts[0] = first + parts[0]
         out += parts
     return out
 

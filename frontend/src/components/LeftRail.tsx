@@ -9,6 +9,7 @@ import { usePreferences } from "@/lib/stores/preferences";
 const ITEMS: { id: string; label: string; icon: IconName; href: string | null }[] = [
   { id: "library", label: "Library", icon: "library", href: "/" },
   { id: "bookmarks", label: "Bookmarks", icon: "bookmark", href: null },
+  { id: "catalogs", label: "Find Books", icon: "globe", href: "/catalogs" },
   { id: "notes", label: "Extracted Notes", icon: "notes", href: "/study" },
   { id: "mindmaps", label: "Mind Maps", icon: "mindmap", href: "/write" },
   { id: "writing", label: "Writing Studio", icon: "pen", href: "/write" },

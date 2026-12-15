@@ -10,14 +10,18 @@ from app.services.tts import gemini_engine, service
 router = APIRouter(prefix="/settings", tags=["settings"])
 
 
+# Only provider API keys are managed here; OAuth secrets belong to their connector.
+API_KEYS = sorted(n for n in secrets.KNOWN if n.endswith("_api_key"))
+
+
 def _known(name: str) -> None:
-    if name not in secrets.KNOWN:
+    if name not in API_KEYS:
         raise HTTPException(status_code=404, detail="Unknown key")
 
 
 @router.get("/keys", response_model=list[SecretStatus])
 async def list_keys() -> list[dict]:
-    return [secrets.status(n) for n in sorted(secrets.KNOWN)]
+    return [secrets.status(n) for n in API_KEYS]
 
 
 @router.put("/keys/{name}", response_model=SecretStatus)

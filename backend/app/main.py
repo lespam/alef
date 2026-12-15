@@ -10,6 +10,7 @@ from app.api import (
     ai,
     annotations,
     citations,
+    connectors,
     cornell,
     health,
     library,
@@ -59,6 +60,7 @@ def create_app() -> FastAPI:
     app.include_router(writing.router, prefix="/api")
     app.include_router(citations.router, prefix="/api")
     app.include_router(ai.router, prefix="/api")
+    app.include_router(connectors.router, prefix="/api")
     return app
 
 

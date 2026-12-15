@@ -50,6 +50,10 @@ backend/      Python 3.11+, FastAPI, async SQLAlchemy, SQLite (+FTS5)
       ai/               providers (native httpx adapters: Ollama, Gemini, Anthropic, OpenAI;
                         chat + embeddings), routing (per-task route + local→cloud fallback),
                         rag (FTS5 + vector hybrid retrieval, RRF, indexing, prompts)
+      vault.py          pure Markdown/Canvas renderer of study material (Obsidian flavor),
+                        "keep my notes" marker merge; shared by Obsidian and Drive
+      connectors/       obsidian (vault export + zip), gdrive (OAuth PKCE, sync, import;
+                        plain httpx), opds (OPDS 1.x Atom + 2.0 JSON browse/search/download)
   scripts/init_db.py, scripts/reference_data.py (WordNet + Wiktionary downloads)
   tests/          pytest; conftest points LUMINA_DATA_DIR at a temp dir
 frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zustand
@@ -62,7 +66,9 @@ frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zu
                     PlayerBar, VoiceSelect, AnnotationLayer (marks SVG + note markers),
                     SelectionPill, AnnotationEditor (popover per type), NotesPanel
     settings/       VoiceSettings (Gemini key, engines, default voice), AISettings
-                    (providers, Claude/OpenAI keys, cloud fallback, task routes, indexing)
+                    (providers, Claude/OpenAI keys, cloud fallback, task routes, indexing),
+                    ConnectorSettings (#connections: Obsidian vault, Google Drive)
+    catalogs/       FindBooks (/catalogs: OPDS catalogs + Google Drive import)
     ai/             CopilotPanel (reader "Ask AI" tab), AnswerText (safe mini-Markdown +
                     clickable [n] citations)
     study/          StudyPanel (reader tab), CornellEditor (/study/cornell/[id]),
@@ -91,7 +97,7 @@ Never import across packages. Shared contracts are documented here and mirrored 
 | Task | Command |
 |---|---|
 | Install everything | `make install` |
-| Install ML extras (Docling, Kokoro, LiteLLM, Google) | `make install-backend EXTRAS=all` |
+| Install ML extras (Docling, Kokoro, Whisper, keyring, dictionaries) | `make install-backend EXTRAS=all` |
 | Offline dictionaries, once (WordNet + Spanish Wiktionary; `LANGS="es fr"` adds French, ~600 MB) | `make reference-data` |
 | Local dictation (faster-whisper) | `make install-backend EXTRAS=stt` (`LUMINA_WHISPER_MODEL`, default `base`) |
 | Create DB + FTS5 + seed | `make init-db` |
@@ -112,7 +118,7 @@ The Next.js dev server rewrites `/api/*` to `LUMINA_API_URL` (default
    writing) must work offline. Cloud AI and Drive are opt-in enhancements.
 2. **SQLite is the source of truth.** Obsidian and Drive are sync targets; they never
    own state. Track every push/pull in `sync_records` so sync is idempotent.
-3. **Heavy deps are optional extras** (`ingest`, `tts`, `ai`, `connectors`, `reference`, `stt` in
+3. **Heavy deps are optional extras** (`ingest`, `tts`, `ai`, `secrets`, `reference`, `stt` in
    `pyproject.toml`). Import them lazily inside the service that uses them and return
    a clear 503 if the extra is missing. Core API must start with core deps only.
 4. **Coordinates:** all bounding boxes are PDF page space (points, origin top-left,
@@ -333,6 +339,38 @@ voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in au
   sources. No hits → a fixed "I couldn't find that" answer without calling a model. Language
   (`aiLanguage`) and level (simple/standard/advanced) are user prefs.
 
+### Connectors (Step 5b)
+- **Vault renderer** (`services/vault.py`) is shared: `render_all` returns `VaultFile`s under
+  `LuminaRead/`: `Documents/<title>.md` (annotations by page: `==highlight==` + `#lumina/<color>`
+  tag, `**circle**`, `~~strike~~`, footnotes `[^n]`, callouts for sticky / text box / bubble quiz
+  (answer in a folded `[!success]-`) / voice note with `![[audio]]` from `Attachments/`),
+  `Cornell notes/`, `Vocabulary/<doc>.md`, `Mind maps/<title>.md` (outline + draft) and
+  `<title> (map).canvas` (JSON Canvas; note colors → canvas presets), optional `Originals/`.
+  YAML front matter has `luminaread_type` + `luminaread_id`. Names are sanitized and made unique.
+- **Keep my notes**: every note ends with `vault.MARKER`. LuminaRead owns the text above it;
+  text below it is merged back on every export. `sync_records.content_sha256` = hash of the
+  managed part, so: unchanged → skipped; managed part edited outside → conflict (skipped unless
+  `overwrite`); renamed title → file moved if unedited.
+- **Obsidian**: vault path in `settings["obsidian"]` (or `LUMINA_OBSIDIAN_VAULT_PATH`), must be an
+  absolute existing folder; writes are confined to it. `export.zip` gives the same files without
+  bookkeeping (works when the app runs elsewhere, e.g. the cloud).
+- **Google Drive**: OAuth "Desktop app" client JSON pasted in Settings → client id in
+  `settings["gdrive"]`, client secret + refresh token in `secrets.py`. PKCE + state, redirect
+  `{origin}/api/connectors/gdrive/callback` → back to `/settings?drive=…#connections`. Scope
+  `drive.file`; `drive.readonly` only if the person allows importing their own files. Sync uses
+  resumable uploads into `My Drive/LuminaRead/...` (folder ids are `sync_records` with
+  `entity_type="folder"`); a file whose Drive `modifiedTime` is newer than the recorded one is
+  downloaded and merged/conflicted like Obsidian; a trashed root folder resets the records.
+  Import: PDF/EPUB/DOCX/TXT/MD/HTML/images, Google Docs exported as .docx; `entity_type="import"`.
+- **OPDS**: feeds in `settings["opds"].feeds`, optional basic-auth password as secret
+  `opds_password_<feed id>` (sent only to that feed's host). Atom and OPDS 2 JSON parsed with the
+  stdlib; consecutive entries for the same book are merged; acquisitions sorted importable first
+  (EPUB, PDF, …; Gutenberg "no images"/"older" variants last). Search: OpenSearch description,
+  else `opds.KNOWN_SEARCH` (Gutenberg's description link is broken). Import ≤ 200 MB → normal
+  ingestion with catalog title/author and `source_uri` = download link.
+- Bookshare is not included: its API needs a partner key and agreement.
+- No Google client libraries: Drive is plain httpx so tests use `httpx.MockTransport`.
+
 ### Migrations
 Step 1 uses `Base.metadata.create_all` (`make init-db`, also run on API startup).
 Introduce Alembic before the first schema change that must preserve user data.
@@ -389,8 +427,17 @@ Implemented:
   `POST /api/ai/explain` {text, context?} → `{answer, citations[], provider, model, note}`.
   No provider → 503; provider error → 502.
 
-Planned (by step): OPDS/Bookshare feed import (Step 5 with connectors);
-`/api/connectors/obsidian|gdrive/*`, `/api/profiles/*` (Step 5).
+- `GET|PUT /api/connectors/obsidian` {vault_path}, `POST /api/connectors/obsidian/export`
+  {options, overwrite} → {written, unchanged, conflicts, moved}, `GET /api/connectors/obsidian/export.zip`
+- `GET|DELETE /api/connectors/gdrive` (status / disconnect), `PUT|DELETE /api/connectors/gdrive/client`
+  {client_json}, `POST /api/connectors/gdrive/authorize` {origin, allow_import} → {url},
+  `GET /api/connectors/gdrive/callback`, `POST /api/connectors/gdrive/sync` {options, overwrite},
+  `GET /api/connectors/gdrive/files?q=&page_token=`, `POST /api/connectors/gdrive/import` {file_id}
+- `GET|POST /api/opds/feeds`, `DELETE /api/opds/feeds/{id}`, `GET /api/opds/suggested`,
+  `GET /api/opds/browse?url=`, `GET /api/opds/search?url=&q=`, `POST /api/opds/import`
+  {href, title, authors, language, entry_id} → 202 + document
+
+Planned: `/api/profiles/*` (Step 5c).
 
 ## 6. Design system
 
@@ -424,7 +471,7 @@ Live controls (ranges in `TYPE_RANGES`): size 14–40px, line height 1.2–2.2×
 tracking −0.02–0.2em, word spacing 0–0.6em, measure 40–100ch, Bionic toggle.
 Reading surfaces must use the `.reading-surface` class so these apply.
 
-Layout: collapsible left rail (Library, Bookmarks, Extracted Notes, Mind Maps,
+Layout: collapsible left rail (Library, Bookmarks, Find Books, Extracted Notes, Mind Maps,
 Writing Studio) → top bar → main canvas → toggleable right Inspector drawer.
 
 ## 7. Build plan & status
@@ -438,5 +485,5 @@ Writing Studio) → top bar → main canvas → toggleable right Inspector drawe
   - [x] **4c** React Flow mind map → outline → split-screen draft, word prediction, speak-as-you-type, dictation, talking spell-check, APA/MLA/BibTeX citations; Spanish/French offline dictionaries and multilingual IPA
 - [ ] **Step 5** split in three blocks:
   - [x] **5a** AI routing (local-first, cloud fallback), hybrid RAG with page citations, Ask AI panel, summarize / explain with AI, AI settings
-  - [ ] **5b** Obsidian exporter, Google Drive OAuth sync (`sync_records`), OPDS/Bookshare import
+  - [x] **5b** Obsidian exporter (+ canvas, zip), Google Drive OAuth backup + import, OPDS catalogs (Bookshare not included)
   - [ ] **5c** accommodation / exam locks, Excalidraw sketch boards, `docker-compose.yml`

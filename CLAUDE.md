@@ -47,6 +47,9 @@ backend/      Python 3.11+, FastAPI, async SQLAlchemy, SQLite (+FTS5)
       tts/              base (engine protocol), kokoro_engine, gemini_engine (Interactions
                         API), timing (token↔word alignment / estimation), audio (WAV, pitch,
                         ffmpeg MP3/M4B + chapters), service (registry, cache, export)
+      ai/               providers (native httpx adapters: Ollama, Gemini, Anthropic, OpenAI;
+                        chat + embeddings), routing (per-task route + local→cloud fallback),
+                        rag (FTS5 + vector hybrid retrieval, RRF, indexing, prompts)
   scripts/init_db.py, scripts/reference_data.py (WordNet + Wiktionary downloads)
   tests/          pytest; conftest points LUMINA_DATA_DIR at a temp dir
 frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zustand
@@ -58,7 +61,10 @@ frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zu
                     ReflowView, TtsHighlight (click-to-read + drag-select), FocusStrip,
                     PlayerBar, VoiceSelect, AnnotationLayer (marks SVG + note markers),
                     SelectionPill, AnnotationEditor (popover per type), NotesPanel
-    settings/       VoiceSettings (Gemini key, engines, default voice)
+    settings/       VoiceSettings (Gemini key, engines, default voice), AISettings
+                    (providers, Claude/OpenAI keys, cloud fallback, task routes, indexing)
+    ai/             CopilotPanel (reader "Ask AI" tab), AnswerText (safe mini-Markdown +
+                    clickable [n] citations)
     study/          StudyPanel (reader tab), CornellEditor (/study/cornell/[id]),
                     StudyLibrary (/study "Extracted Notes"), VocabCard
                     + reader/WordLookup (dictionary popover), TalkingCalculator (top bar)
@@ -69,7 +75,8 @@ frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zu
                   stores/ (preferences = persisted prefs incl. TTS, reader = document/zone
                   state, tts = live playback, annotations = notes + word selection +
                   placement tool + dictionary request, study = Cornell + vocab of the open
-                  document, writing = editor bridge for side panels), tts/ (controller.ts, units.ts,
+                  document, writing = editor bridge for side panels, copilot = AI chat,
+                  inspector = open a drawer tab programmatically), tts/ (controller.ts, units.ts,
                   speak.ts = one-off speech), writing/dictation.ts
 extension/    Manifest V3 companion ("Read & Clip the Web"), plain ES modules, no build step
 Makefile      Single entry point for dev commands
@@ -308,6 +315,24 @@ voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in au
   negotiation, Crossref transform fallback; Crossref types normalized), a library document,
   or by hand. "Insert References / Works Cited" uses sources cited in the draft, else all.
 
+### AI copilot (Step 5a)
+- **Tasks** (`routing.TASKS`): rag_chat, summarize, socratic_tutor, draft_assist, quiz_generation,
+  figure_explain, embeddings. Each has an `ai_routes` row (default: Ollama). If the routed
+  provider is unavailable and `settings["ai"].cloud_fallback` (default true) is on, the first
+  cloud provider with a key is used (Gemini → Anthropic → OpenAI) and `note` says so. With
+  fallback off, a down local provider is a 503: documents never leave the machine.
+- **No LiteLLM / LangGraph.** Native httpx adapters keep the core deps small, support Gemini's
+  Interactions API directly, and the flow is a fixed retrieve → generate (no agent graph).
+- **Embeddings**: 768-d float32 in `zone_embeddings` (Ollama nomic-embed-text, Gemini
+  gemini-embedding-2 with `outputDimensionality`, OpenAI text-embedding-3-small). Index keyed by
+  `text_sha256` + model; stale rows re-embedded in batches of 100. `ask` auto-indexes a document
+  with no vectors. IGNORE zones are never indexed or retrieved.
+- **Retrieval**: FTS5 bm25 (terms OR'd, stopwords dropped) + brute-force cosine (numpy), fused
+  with reciprocal rank fusion (k = 60), top 8. If embeddings fail, FTS alone runs (`notice`).
+- **Answers** must cite sources as `[n]` with page numbers; the API returns only the cited
+  sources. No hits → a fixed "I couldn't find that" answer without calling a model. Language
+  (`aiLanguage`) and level (simple/standard/advanced) are user prefs.
+
 ### Migrations
 Step 1 uses `Base.metadata.create_all` (`make init-db`, also run on API startup).
 Introduce Alembic before the first schema change that must preserve user data.
@@ -357,7 +382,14 @@ Implemented:
   {document_id}, `POST /api/citations/bibliography` {ids, style apa|mla|bibtex},
   `GET|PATCH|DELETE /api/citations/{id}`
 
-Planned (by step): OPDS/Bookshare feed import (Step 5 with connectors); `/api/ai/*`,
+- `GET /api/ai/status?document_id=` (providers, routes, settings, index status),
+  `PUT /api/ai/routes/{task}` {provider, model, params}, `PUT /api/ai/settings` {cloud_fallback},
+  `POST /api/ai/index` {document_id?}, `POST /api/ai/ask` {question, document_id?, history,
+  language, level}, `POST /api/ai/summarize` {document_id+page_index | text},
+  `POST /api/ai/explain` {text, context?} → `{answer, citations[], provider, model, note}`.
+  No provider → 503; provider error → 502.
+
+Planned (by step): OPDS/Bookshare feed import (Step 5 with connectors);
 `/api/connectors/obsidian|gdrive/*`, `/api/profiles/*` (Step 5).
 
 ## 6. Design system
@@ -404,4 +436,7 @@ Writing Studio) → top bar → main canvas → toggleable right Inspector drawe
   - [x] **4a** 8 annotation kinds, 6 semantic highlighters + 2 circles, bubble quizzes, voice notes, Notes panel, study-outline extraction, read highlights / selection aloud
   - [x] **4b** Cornell notes, Vocabulary Builder, dictionary (offline + Gemini translation), Talking Calculator
   - [x] **4c** React Flow mind map → outline → split-screen draft, word prediction, speak-as-you-type, dictation, talking spell-check, APA/MLA/BibTeX citations; Spanish/French offline dictionaries and multilingual IPA
-- [ ] **Step 5** LiteLLM/LangGraph routing, RAG, Obsidian exporter, Google Drive OAuth sync, accommodation locks, Excalidraw sketch boards, `docker-compose.yml`
+- [ ] **Step 5** split in three blocks:
+  - [x] **5a** AI routing (local-first, cloud fallback), hybrid RAG with page citations, Ask AI panel, summarize / explain with AI, AI settings
+  - [ ] **5b** Obsidian exporter, Google Drive OAuth sync (`sync_records`), OPDS/Bookshare import
+  - [ ] **5c** accommodation / exam locks, Excalidraw sketch boards, `docker-compose.yml`

@@ -622,3 +622,68 @@ export const citationsApi = {
   bibliography: (ids: string[], style: "apa" | "mla" | "bibtex") =>
     request<{ style: string; text: string }>("/citations/bibliography", json("POST", { ids, style })),
 };
+
+// ------------------------------------------------------------------- AI copilot
+
+export type AIProviderName = "ollama" | "gemini" | "anthropic" | "openai";
+export type AILevel = "simple" | "standard" | "detailed";
+
+export interface AIRouteStatus {
+  task: string;
+  label: string;
+  provider: AIProviderName;
+  model: string;
+  effective: { provider: AIProviderName; model: string; note: string | null } | null;
+  error: string | null;
+}
+
+export interface AIStatus {
+  providers: Record<AIProviderName, { available: boolean; local: boolean; reason: string | null }>;
+  settings: { cloud_fallback: boolean };
+  routes: AIRouteStatus[];
+  defaults: { chat: Record<string, string>; embeddings: Record<string, string> };
+  index: { zones: number; embedded: number };
+}
+
+export interface AICitation {
+  n: number;
+  zone_id: string;
+  document_id: string;
+  title: string;
+  page_index: number;
+  snippet: string;
+  cited: boolean;
+}
+
+export interface AIAnswer {
+  answer: string;
+  citations: AICitation[];
+  provider: AIProviderName;
+  model: string;
+  local: boolean;
+  note: string | null;
+  notice: string | null;
+}
+
+export const aiApi = {
+  status: (documentId?: string) => request<AIStatus>(`/ai/status${qs({ document_id: documentId })}`),
+  setRoute: (task: string, provider: AIProviderName, model: string) =>
+    request<{ task: string }>(`/ai/routes/${task}`, json("PUT", { provider, model })),
+  setSettings: (s: { cloud_fallback?: boolean }) => request<{ cloud_fallback: boolean }>("/ai/settings", json("PUT", s)),
+  index: (documentId?: string) =>
+    request<{ provider: string; model: string; embedded: number; total: number; note: string | null }>(
+      "/ai/index",
+      json("POST", { document_id: documentId ?? null }),
+    ),
+  ask: (body: {
+    question: string;
+    document_id?: string | null;
+    history?: { role: "user" | "assistant"; content: string }[];
+    language: string;
+    level: AILevel;
+  }) => request<AIAnswer>("/ai/ask", json("POST", body)),
+  summarize: (body: { document_id?: string; page_index?: number | null; text?: string; language: string; level: AILevel }) =>
+    request<AIAnswer>("/ai/summarize", json("POST", body)),
+  explain: (body: { text: string; context?: string; language: string; level: AILevel }) =>
+    request<AIAnswer>("/ai/explain", json("POST", body)),
+};

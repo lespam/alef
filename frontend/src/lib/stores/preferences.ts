@@ -47,6 +47,9 @@ export interface ReaderPreferences {
   predictionCloud: boolean;
   /** Writing Studio: citation style for in-text citations and the reference list. */
   citationStyle: "apa" | "mla";
+  /** AI copilot: answer language and reading level. */
+  aiLanguage: string;
+  aiLevel: "simple" | "standard" | "detailed";
 }
 
 interface PreferencesStore extends ReaderPreferences {
@@ -81,6 +84,8 @@ export const DEFAULT_PREFERENCES: ReaderPreferences = {
   wordPrediction: true,
   predictionCloud: false,
   citationStyle: "apa",
+  aiLanguage: "en",
+  aiLevel: "standard",
 };
 
 export const usePreferences = create<PreferencesStore>()(

@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
 from app.api import (
+    ai,
     annotations,
     citations,
     cornell,
@@ -57,6 +58,7 @@ def create_app() -> FastAPI:
     app.include_router(reference.router, prefix="/api")
     app.include_router(writing.router, prefix="/api")
     app.include_router(citations.router, prefix="/api")
+    app.include_router(ai.router, prefix="/api")
     return app
 
 

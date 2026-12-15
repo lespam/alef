@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { TypographyPanel } from "@/components/TypographyPanel";
+import { useInspector } from "@/lib/stores/inspector";
 import { usePreferences } from "@/lib/stores/preferences";
 
 export interface InspectorTab {
@@ -19,6 +20,11 @@ export function InspectorDrawer({ tabs = [] }: { tabs?: InspectorTab[] }) {
   const firstId = all[0].id;
   // When a page adds a tab (e.g. Zone Editor turns on), bring it to the front.
   useEffect(() => setActive(firstId), [firstId]);
+  // Another component asked for a tab (e.g. "Explain with AI" in the selection pill).
+  const requested = useInspector((s) => s.requested);
+  useEffect(() => {
+    if (requested) setActive(requested.id);
+  }, [requested]);
   if (!open) return null;
   const current = all.find((t) => t.id === active) ?? all[0];
 

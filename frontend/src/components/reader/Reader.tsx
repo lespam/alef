@@ -17,6 +17,7 @@ import { readAloud } from "@/lib/tts/controller";
 
 import { AnnotationEditor } from "./AnnotationEditor";
 import { FocusStrip } from "./FocusStrip";
+import { CopilotPanel } from "@/components/ai/CopilotPanel";
 import { NotesPanel } from "./NotesPanel";
 import { PdfPage } from "./PdfPage";
 import { PlayerBar } from "./PlayerBar";
@@ -209,6 +210,7 @@ export function Reader({ documentId }: { documentId: string }) {
           ? [{ id: "zones", label: "Zones", content: <ZonePanel /> }]
           : [
               { id: "notes", label: "Notes", content: <NotesPanel /> },
+              { id: "ai", label: "Ask AI", content: <CopilotPanel /> },
               { id: "study", label: "Study", content: <StudyPanel /> },
             ]
       }

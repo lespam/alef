@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { useAnnotations, wordRanges } from "@/lib/stores/annotations";
+import { indexWords, useAnnotations, wordRanges } from "@/lib/stores/annotations";
+import { useCopilot } from "@/lib/stores/copilot";
 import { useReader } from "@/lib/stores/reader";
 import { useTts } from "@/lib/stores/tts";
 import { readAloud } from "@/lib/tts/controller";
@@ -183,6 +184,18 @@ export function SelectionPill() {
       </Tool>
       <Tool label="Look up in the dictionary" onClick={lookupSelection}>
         {icon("M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6")}
+      </Tool>
+      <Tool
+        label="Explain with AI"
+        onClick={() => {
+          const idx = indexWords(useReader.getState().layouts);
+          const refs = selection.wordIds.map((id) => idx.get(id)).filter((r): r is NonNullable<typeof r> => !!r);
+          const text = refs.map((r) => r.word.text).join(" ");
+          const context = refs[0]?.zone.text ?? "";
+          if (text) void useCopilot.getState().explain(text, context);
+        }}
+      >
+        {icon("M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6")}
       </Tool>
       <Tool
         label="Read selection aloud"

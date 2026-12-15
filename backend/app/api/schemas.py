@@ -573,3 +573,70 @@ class BibliographyIn(BaseModel):
 class BibliographyOut(BaseModel):
     style: str
     text: str
+
+
+# ------------------------------------------------------------------ AI copilot (5a)
+
+
+class AIRouteIn(BaseModel):
+    provider: Literal["ollama", "gemini", "anthropic", "openai"]
+    model: str = Field(min_length=1, max_length=128)
+
+
+class AISettingsIn(BaseModel):
+    cloud_fallback: bool | None = None
+
+
+class AIIndexIn(BaseModel):
+    document_id: str | None = None
+
+
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=8000)
+
+
+Level = Literal["simple", "standard", "detailed"]
+
+
+class AskIn(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
+    document_id: str | None = None
+    history: list[ChatTurn] = Field(default_factory=list, max_length=12)
+    language: str = "en"
+    level: Level = "standard"
+
+
+class SummarizeIn(BaseModel):
+    document_id: str | None = None
+    page_index: int | None = None
+    text: str | None = Field(default=None, max_length=40000)
+    language: str = "en"
+    level: Level = "standard"
+
+
+class ExplainIn(BaseModel):
+    text: str = Field(min_length=1, max_length=6000)
+    context: str = Field(default="", max_length=3000)
+    language: str = "en"
+    level: Level = "simple"
+
+
+class Citation_(BaseModel):
+    n: int
+    zone_id: str
+    document_id: str
+    title: str
+    page_index: int
+    snippet: str
+    cited: bool
+
+
+class AIAnswer(BaseModel):
+    answer: str
+    citations: list[Citation_] = Field(default_factory=list)
+    provider: str
+    model: str
+    local: bool
+    note: str | None = None
+    notice: str | None = None

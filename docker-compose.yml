@@ -28,7 +28,8 @@ services:
     depends_on:
       - backend
     ports:
-      - "127.0.0.1:3000:3000"
+      # LUMINA_BIND=0.0.0.0 in .env opens it to phones on your network
+      - "${LUMINA_BIND:-127.0.0.1}:3000:3000"
     restart: unless-stopped
 
   ollama:

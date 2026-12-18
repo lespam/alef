@@ -29,6 +29,8 @@ export interface ReaderPreferences {
   readingMode: ReadingMode;
   readingUnit: ReadingUnit;
   focusStrip: boolean;
+  /** Clicking a word starts reading aloud from it. */
+  clickToRead: boolean;
   /** Language code to translate looked-up words into; "" = no translation. */
   translateTo: string;
   /** Allow the cloud dictionary (Gemini) when a key is configured. */
@@ -75,6 +77,7 @@ export const DEFAULT_PREFERENCES: ReaderPreferences = {
   readingMode: "continuous",
   readingUnit: "sentence",
   focusStrip: false,
+  clickToRead: true,
   translateTo: "",
   dictionaryCloud: true,
   calcLanguage: "en",

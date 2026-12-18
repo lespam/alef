@@ -217,6 +217,16 @@ export function PlayerBar() {
                 />
                 Show the spoken line in large type
               </label>
+              <span>Click to read</span>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={p.clickToRead}
+                  onChange={(e) => p.set("clickToRead", e.target.checked)}
+                  className="size-4 accent-accent"
+                />
+                Start reading aloud when I click a word
+              </label>
             </div>
           )}
           {panel === "export" && (

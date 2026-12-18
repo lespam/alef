@@ -535,6 +535,14 @@ export function AnnotationEditor() {
     const anchor = document.querySelector(`[data-annotation-id="${editing}"]`);
     const w = el.offsetWidth;
     const h = el.offsetHeight;
+    const at = useAnnotations.getState().editorAt;
+    if (!anchor && at) {
+      // Opened from the mark menu: stay beside the click.
+      let left = at.x + 12;
+      if (left + w > window.innerWidth - 8) left = Math.max(8, at.x - w - 12);
+      setPos({ left, top: Math.min(Math.max(8, at.y - 16), window.innerHeight - h - 8) });
+      return;
+    }
     if (!anchor) {
       setPos({ left: window.innerWidth - w - 24, top: Math.max(16, (window.innerHeight - h) / 2) });
       return;

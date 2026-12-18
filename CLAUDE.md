@@ -30,6 +30,7 @@ backend/      Python 3.11+, FastAPI, async SQLAlchemy, SQLite (+FTS5)
       ingest.py         store upload → convert to PDF → layout → persist → FTS
       zones.py          Zone Editor ops (draw, resize/move, merge, split, reorder, delete)
       search_index.py   zone_fts maintenance + safe FTS5 search
+      pdf_export.py     annotated PDF export: marks/notes → PyMuPDF annotations on a copy
       annotations.py    body models per type, anchor resolution (word_ids → rects + quoted
                         text), bubble grading, study-outline extraction
       study.py          Cornell rows from annotations, Markdown export; vocabulary export
@@ -65,7 +66,7 @@ frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zu
     reader/         Reader, PdfPage (PDF.js canvas), ZoneOverlay (SVG editor), ZonePanel,
                     ReflowView, TtsHighlight (click-to-read + drag-select), FocusStrip,
                     PlayerBar, VoiceSelect, AnnotationLayer (marks SVG + note markers),
-                    SelectionPill, AnnotationEditor (popover per type), NotesPanel
+                    SelectionPill, AnnotationEditor (popover per type), MarkMenu, NotesPanel
     settings/       VoiceSettings (Gemini key, engines, default voice), AISettings
                     (providers, Claude/OpenAI keys, cloud fallback, task routes, indexing),
                     ConnectorSettings (#connections: Obsidian vault, Google Drive),
@@ -115,6 +116,7 @@ Never import across packages. Shared contracts are documented here and mirrored 
 | Frontend build | `make build` |
 | Everything CI runs | `make check` |
 | Containers | `docker compose up --build` → http://localhost:3000 (`--profile ollama` adds local AI; `LUMINA_EXTRAS`, `OBSIDIAN_VAULT` env) |
+| Windows host: phone access, safe Docker start, daily backup | `LUMINA_BIND=0.0.0.0` in `.env` publishes :3000 on the LAN; `scripts/windows/install-protection.ps1` registers a logon task (clears Docker's stale `engine.sock` via WSL, then starts Docker Desktop) and a 9 PM backup to `%USERPROFILE%\LuminaRead-backups` (14 kept) |
 | Extension | `chrome://extensions` → Developer mode → Load unpacked → `extension/` |
 
 The Next.js dev server rewrites `/api/*` to `LUMINA_API_URL` (default
@@ -264,6 +266,14 @@ voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in au
 - Study outline groups by palette order (uncolored kinds are skipped) and sorts by page,
   zone `order_index`, word `order_index`.
 - UI: drag across words on a PDF page (or select text in Reflow) → selection pill.
+  A plain click on a marked word (highlight / circle / strike) opens `MarkMenu` beside the
+  click (recolor, add/edit note → editor opens at `editorAt`, read aloud, read from here,
+  delete); on an unmarked word it reads aloud only if the `clickToRead` preference is on
+  (default on; toggle in the player's options).
+- Annotated PDF: Notes panel "Download PDF with notes" → `GET /documents/{id}/annotated.pdf`.
+  Highlight/strike/underline/circle/free-text/text (sticky, footnote `[n]`, question, voice
+  transcript) annotations; mark notes (`body.note`) go in the annotation content. The stored
+  original is never modified.
   Keyboard: Alt+S selects the sentence being read and focuses the pill; arrows move in
   the pill; Esc clears. Sticky / text box / voice: top-bar tool, then click the page.
 - TTS "read selection" and "read highlights aloud" use ranged queue items
@@ -430,6 +440,8 @@ Implemented:
 - `GET /api/documents/{id}/annotations?page=&type=`, `POST /api/annotations`,
   `PATCH|DELETE /api/annotations/{id}`, `POST|GET /api/annotations/{id}/audio`,
   `POST /api/annotations/{id}/check` {response}, `GET /api/documents/{id}/study-outline?color=`,
+  `GET /api/documents/{id}/annotated.pdf` (PDF copy with real PDF annotations; `X-Annotation-Count`;
+  locked by the `connectors` exam lock),
   `PATCH /api/highlight-colors/{key}` {label?, color?}
 
 - `GET /api/mindmaps/templates?language=`, `GET|POST /api/mindmaps`, `GET|PATCH|DELETE

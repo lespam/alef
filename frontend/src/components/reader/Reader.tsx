@@ -23,6 +23,7 @@ import { NotesPanel } from "./NotesPanel";
 import { PdfPage } from "./PdfPage";
 import { PlayerBar } from "./PlayerBar";
 import { ReflowView } from "./ReflowView";
+import { MarkMenu } from "./MarkMenu";
 import { SelectionPill } from "./SelectionPill";
 import { WordLookup } from "./WordLookup";
 import { ZonePanel } from "./ZonePanel";
@@ -262,6 +263,7 @@ export function Reader({ documentId }: { documentId: string }) {
         <>
           <SelectionPill />
           <AnnotationEditor />
+          <MarkMenu />
           <WordLookup />
         </>
       )}

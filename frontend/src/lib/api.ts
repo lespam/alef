@@ -339,6 +339,17 @@ export interface NewAnnotation {
 
 export const annotationsApi = {
   list: (documentId: string) => request<Annotation[]>(`/documents/${documentId}/annotations`),
+  /** The document's PDF with every mark as a real PDF annotation (the original is untouched). */
+  annotatedPdf: async (documentId: string): Promise<{ blob: Blob; filename: string; count: number }> => {
+    const res = await fetch(`/api/documents/${documentId}/annotated.pdf`);
+    if (!res.ok) {
+      const detail = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new ApiError(res.status, detail.detail ?? res.statusText);
+    }
+    const cd = res.headers.get("content-disposition") ?? "";
+    const filename = /filename="([^"]+)"/.exec(cd)?.[1] ?? "annotated.pdf";
+    return { blob: await res.blob(), filename, count: Number(res.headers.get("x-annotation-count") ?? 0) };
+  },
   create: (a: NewAnnotation) => request<Annotation>("/annotations", json("POST", a)),
   update: (id: string, patch: Partial<Pick<Annotation, "color_key" | "body" | "tags">> & { anchor?: Partial<Anchor> }) =>
     request<Annotation>(`/annotations/${id}`, json("PATCH", patch)),

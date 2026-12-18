@@ -27,6 +27,16 @@ export interface LookupRequest {
   anchor: { left: number; top: number; bottom: number } | null;
 }
 
+export interface MarkMenuState {
+  /** Marks under the click, topmost (newest) first. */
+  ids: string[];
+  /** The clicked word, so the menu can still offer "read from here". */
+  zoneId: string;
+  wordId: string;
+  x: number;
+  y: number;
+}
+
 export interface WordSelection {
   pageIndex: number;
   /** In reading order. */
@@ -41,6 +51,11 @@ interface AnnotationState {
   placeTool: PlaceTool | null;
   /** Annotation whose editor popover is open. */
   editing: string | null;
+  /** Small action menu for a clicked mark (highlight, circle, strike), at the click. */
+  markMenu: MarkMenuState | null;
+  openMarkMenu: (m: MarkMenuState | null) => void;
+  /** Screen point the editor opens beside when its annotation has no marker element. */
+  editorAt: { x: number; y: number } | null;
   error: string | null;
   /** Polite live-region text after an action. */
   announcement: string;
@@ -75,6 +90,24 @@ const TYPE_LABEL: Record<AnnotationType, string> = {
 };
 export const annotationLabel = (t: AnnotationType) => TYPE_LABEL[t];
 
+const MARK_TYPES: AnnotationType[] = ["highlight", "circle", "strike"];
+
+/** Highlights, circles and strikethroughs covering a word, newest first. */
+export function marksAtWord(items: Annotation[], wordId: string): string[] {
+  return items
+    .filter((a) => MARK_TYPES.includes(a.type) && a.anchor.word_ids.includes(wordId))
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+    .map((a) => a.id);
+}
+
+/** A plain click on a marked word opens its mark menu. Returns false if the word has no marks. */
+export function openMarksAt(zoneId: string, wordId: string, x: number, y: number): boolean {
+  const s = useAnnotations.getState();
+  const ids = marksAtWord(s.items, wordId);
+  if (ids.length) s.openMarkMenu({ ids, zoneId, wordId, x, y });
+  return ids.length > 0;
+}
+
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export const useAnnotations = create<AnnotationState>()((set, get) => ({
@@ -84,6 +117,9 @@ export const useAnnotations = create<AnnotationState>()((set, get) => ({
   selection: null,
   placeTool: null,
   editing: null,
+  markMenu: null,
+  openMarkMenu: (markMenu) => set({ markMenu }),
+  editorAt: null,
   error: null,
   announcement: "",
   lookup: null,
@@ -115,7 +151,7 @@ export const useAnnotations = create<AnnotationState>()((set, get) => ({
   },
 
   load: async (documentId) => {
-    set({ documentId, items: [], selection: null, placeTool: null, editing: null, error: null, lookup: null });
+    set({ documentId, items: [], selection: null, placeTool: null, editing: null, markMenu: null, error: null, lookup: null });
     try {
       const [items, palette] = await Promise.all([
         annotationsApi.list(documentId),
@@ -129,7 +165,7 @@ export const useAnnotations = create<AnnotationState>()((set, get) => ({
 
   setSelection: (selection) => set({ selection: selection?.wordIds.length ? selection : null }),
   setPlaceTool: (placeTool) => set({ placeTool, selection: null }),
-  openEditor: (editing) => set({ editing }),
+  openEditor: (editing) => set(editing ? { editing } : { editing, editorAt: null }),
 
   annotateSelection: async (type, colorKey, body) => {
     const { selection, documentId } = get();

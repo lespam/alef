@@ -36,6 +36,9 @@ import { handle } from "./server";
 import { resumeIngestion } from "./server/ingest";
 import { DevicePlayer, unlockSpeech } from "./speech";
 
+// Browsers allow offline storage and file checks only over HTTPS.
+if (window.location.protocol === "http:" && !window.isSecureContext) window.location.protocol = "https:";
+
 (window as { EXCALIDRAW_ASSET_PATH?: string }).EXCALIDRAW_ASSET_PATH = new URL("excalidraw/", document.baseURI).href;
 setTransport(handle);
 setPlayerFactory((src) => new DevicePlayer(src));

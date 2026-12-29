@@ -41,7 +41,11 @@ export async function startPwa() {
     if (hadWorker) window.location.reload();
     hadWorker = true;
   });
-  navigator.serviceWorker.addEventListener("message", (e: MessageEvent<Partial<PwaState>>) => usePwa.setState(e.data));
+  navigator.serviceWorker.addEventListener("message", (e: MessageEvent<Partial<PwaState>>) => {
+    usePwa.setState(e.data);
+    // One file can fail on a weak connection: try the missing ones again.
+    if (e.data.failed && navigator.onLine) setTimeout(() => void saveForOffline(), 30_000);
+  });
   try {
     const reg = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
     const watch = () => {

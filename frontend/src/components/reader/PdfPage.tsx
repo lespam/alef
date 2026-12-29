@@ -4,9 +4,11 @@ import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { useEffect, useRef, useState } from "react";
 
 import type { PageInfo } from "@/lib/api";
+import { useAnnotations } from "@/lib/stores/annotations";
 import { useReader } from "@/lib/stores/reader";
 
 import { AnnotationMarkers, AnnotationMarks } from "./AnnotationLayer";
+import { PictureTool } from "./PictureTool";
 import { TtsHighlight } from "./TtsHighlight";
 import { ZoneOverlay } from "./ZoneOverlay";
 
@@ -20,6 +22,7 @@ export function PdfPage({ pdf, info }: { pdf: PDFDocumentProxy | null; info: Pag
   const [visible, setVisible] = useState(false);
   const zoom = useReader((s) => s.zoom);
   const editMode = useReader((s) => s.editMode);
+  const picking = useAnnotations((s) => s.placeTool === "picture");
   const layout = useReader((s) => s.layouts[info.page_index]);
   const loadLayout = useReader((s) => s.loadLayout);
 
@@ -73,6 +76,7 @@ export function PdfPage({ pdf, info }: { pdf: PDFDocumentProxy | null; info: Pag
           <AnnotationMarks layout={layout} />
           <TtsHighlight layout={layout} />
           <AnnotationMarkers layout={layout} zoom={zoom} />
+          {picking && <PictureTool layout={layout} />}
         </>
       )}
       {editMode && layout && <ZoneOverlay pageIndex={info.page_index} layout={layout} />}

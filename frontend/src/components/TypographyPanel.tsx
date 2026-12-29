@@ -65,6 +65,16 @@ export function TypographyPanel() {
         />
       </label>
 
+      <label className="flex items-center justify-between">
+        <span>Reading progress line</span>
+        <input
+          type="checkbox"
+          checked={p.progressLine}
+          onChange={(e) => p.set("progressLine", e.target.checked)}
+          className="size-4 accent-accent"
+        />
+      </label>
+
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 font-medium">Color overlay</legend>
         <div className="grid grid-cols-4 gap-2">

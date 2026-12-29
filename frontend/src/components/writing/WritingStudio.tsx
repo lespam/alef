@@ -11,9 +11,11 @@ import { DraftEditor, type DraftEditorHandle } from "@/components/writing/DraftE
 import { MindMapCanvas } from "@/components/writing/MindMapCanvas";
 import { OutlineEditor } from "@/components/writing/OutlineEditor";
 import { SpellCheckPanel } from "@/components/writing/SpellCheckPanel";
+import { WritingHelpPanel } from "@/components/writing/WritingHelpPanel";
 import { writingApi, type MindMap } from "@/lib/api";
 import { LANGUAGES } from "@/lib/languages";
 import { usePreferences } from "@/lib/stores/preferences";
+import { useLocked } from "@/lib/stores/profile";
 
 type View = "map" | "outline" | "draft";
 type Editable = Pick<MindMap, "title" | "nodes" | "edges" | "outline" | "draft_markdown">;
@@ -59,6 +61,7 @@ function WritingSettings() {
 export function WritingStudio({ mapId }: { mapId: string }) {
   const router = useRouter();
   const params = useSearchParams();
+  const aiLocked = useLocked("ai_chat");
   const [map, setMap] = useState<MindMap | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<"saved" | "dirty" | "saving">("saved");
@@ -153,6 +156,7 @@ export function WritingStudio({ mapId }: { mapId: string }) {
   const tabs =
     view === "draft"
       ? [
+          ...(aiLocked ? [] : [{ id: "help", label: "Help", content: <WritingHelpPanel text={map.draft_markdown} /> }]),
           { id: "spelling", label: "Spelling", content: <SpellCheckPanel text={map.draft_markdown} /> },
           { id: "citations", label: "Citations", content: <CitationsPanel draft={map.draft_markdown} /> },
           { id: "writing", label: "Writing", content: <WritingSettings /> },

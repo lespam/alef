@@ -122,3 +122,7 @@ export const TRANSLATE_LANGUAGES: { code: string; label: string; english: string
 /** "Français (French)", or just "English". */
 export const languageLabel = (l: { label: string; english: string }) =>
   l.label === l.english ? l.label : `${l.label} (${l.english})`;
+
+/** English name of a language code, for sentences in the interface. */
+export const languageName = (code: string) =>
+  TRANSLATE_LANGUAGES.find((l) => l.code === code || l.code === code.split("-")[0])?.english ?? code;

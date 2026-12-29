@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { studyApi } from "@/lib/api";
+import { useLocked } from "@/lib/stores/profile";
 import { useStudy } from "@/lib/stores/study";
 
+import { PracticeQuestions } from "./PracticeQuestions";
 import { VocabCard } from "./VocabCard";
 
 const h3 = "mb-2 text-xs font-semibold uppercase tracking-wider text-ink-muted";
@@ -15,6 +17,7 @@ const btn = "rounded-md px-2.5 py-1.5 text-sm";
 export function StudyPanel() {
   const s = useStudy();
   const router = useRouter();
+  const aiLocked = useLocked("ai_chat");
 
   const newCornell = async () => {
     const n = await s.createCornell();
@@ -31,6 +34,8 @@ export function StudyPanel() {
           </button>
         </p>
       )}
+
+      {!aiLocked && <PracticeQuestions />}
 
       <section aria-labelledby="study-cornell">
         <h3 id="study-cornell" className={h3}>

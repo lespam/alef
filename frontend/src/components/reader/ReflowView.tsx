@@ -212,6 +212,7 @@ export function ReflowView() {
     .flatMap((p) => layouts[p.page_index]?.zones ?? [])
     .filter((z) => z.behavior !== "IGNORE")
     .sort((a, b) => a.order_index - b.order_index);
+  const pageOf = new Map(pages.map((p) => [p.id, p.page_index]));
   const loading = pages.some((p) => !layouts[p.page_index]);
   const setSelection = useAnnotations((s) => s.setSelection);
 
@@ -242,7 +243,9 @@ export function ReflowView() {
       onKeyUp={(e) => e.shiftKey && captureSelection()}
     >
       {zones.map((z) => (
-        <ZoneBlock key={z.id} zone={z} />
+        <div key={z.id} data-zone-id={z.id} data-zone-page={pageOf.get(z.page_id)}>
+          <ZoneBlock zone={z} />
+        </div>
       ))}
       {loading && <p className="text-ink-muted">Loading text…</p>}
       {!loading && zones.length === 0 && <p className="text-ink-muted">This document has no readable text yet.</p>}

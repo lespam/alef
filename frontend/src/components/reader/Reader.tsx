@@ -6,25 +6,30 @@ import { useEffect, useState } from "react";
 
 import { AppShell } from "@/components/AppShell";
 import { Icon } from "@/components/Icon";
-import { api } from "@/lib/api";
+import { api, bookmarksApi } from "@/lib/api";
 import { openPdf } from "@/lib/pdf";
+import { goToPlace, readingPosition } from "@/lib/readingPosition";
 import { StudyPanel } from "@/components/study/StudyPanel";
 import { useAnnotations, type PlaceTool } from "@/lib/stores/annotations";
+import { usePlace } from "@/lib/stores/place";
 import { useStudy } from "@/lib/stores/study";
 import { usePreferences } from "@/lib/stores/preferences";
 import { useLocked } from "@/lib/stores/profile";
-import { useReader } from "@/lib/stores/reader";
+import { useReader, type ViewMode } from "@/lib/stores/reader";
 import { readAloud } from "@/lib/tts/controller";
 
 import { AnnotationEditor } from "./AnnotationEditor";
+import { BookmarkButton } from "./BookmarkButton";
 import { FocusStrip } from "./FocusStrip";
 import { CopilotPanel } from "@/components/ai/CopilotPanel";
 import { NotesPanel } from "./NotesPanel";
 import { PdfPage } from "./PdfPage";
 import { PlayerBar } from "./PlayerBar";
+import { ReadingProgress } from "./ReadingProgress";
 import { ReflowView } from "./ReflowView";
 import { MarkMenu } from "./MarkMenu";
 import { SelectionPill } from "./SelectionPill";
+import { TranslateMenu } from "./TranslateMenu";
 import { WordLookup } from "./WordLookup";
 import { ZonePanel } from "./ZonePanel";
 
@@ -60,6 +65,11 @@ function Segmented<T extends string>({
   );
 }
 
+const PICTURE_TOOL = {
+  id: "picture" as PlaceTool,
+  label: "Explain a picture",
+  d: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9h0",
+};
 const PLACE_TOOLS: { id: PlaceTool; label: string; d: string }[] = [
   { id: "sticky_note", label: "Sticky note", d: "M5 4h14v11l-5 5H5zM14 20v-5h5" },
   { id: "text_box", label: "Text box", d: "M4 6h16v12H4zM8 10h8M8 14h5" },
@@ -74,10 +84,12 @@ export function Reader({ documentId }: { documentId: string }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const notes = useAnnotations();
+  const placeError = usePlace((s) => s.error);
 
   useEffect(() => {
     void useAnnotations.getState().load(documentId);
     void useStudy.getState().load(documentId);
+    void usePlace.getState().load(documentId);
   }, [documentId]);
 
   // Esc cancels a placement tool.
@@ -110,6 +122,32 @@ export function Reader({ documentId }: { documentId: string }) {
     };
   }, [r.doc?.id, r.doc?.has_pdf]);
 
+  // Open at a page (?page=3) or a bookmark (?bookmark=id).
+  const ready = r.doc?.id === documentId && r.pages.length > 0;
+  useEffect(() => {
+    if (!ready) return;
+    const q = new URLSearchParams(window.location.search);
+    const page = Number(q.get("page"));
+    const bookmark = q.get("bookmark");
+    if (bookmark) {
+      bookmarksApi
+        .list(documentId)
+        .then((all) => all.find((b) => b.id === bookmark))
+        .then((b) => b && goToPlace({ pageIndex: b.page_index, zoneId: b.zone_id, y: b.y }))
+        .catch(() => undefined);
+    } else if (page > 1) void goToPlace({ pageIndex: page - 1 }).catch(() => undefined);
+  }, [ready, documentId]);
+
+  /** Page and Reflow have different heights: stay at the same text when switching. */
+  const changeView = (mode: ViewMode) => {
+    const here = readingPosition(false);
+    r.setViewMode(mode);
+    if (here && here.fraction > 0) void goToPlace(here).catch(() => undefined);
+  };
+
+  const tools = aiLocked ? PLACE_TOOLS : [...PLACE_TOOLS, PICTURE_TOOL];
+  const hint = (id: PlaceTool) => (id === "picture" ? "click a picture or drag a box around it" : "click on the page to place it");
+
   const toggleEdit = () => {
     const on = !r.editMode;
     if (on) {
@@ -130,29 +168,31 @@ export function Reader({ documentId }: { documentId: string }) {
       >
         <Icon name="chevron" />
       </Link>
-      <h1 className="mr-3 min-w-0 truncate text-sm font-medium">{r.doc?.title ?? "Loading…"}</h1>
+      <h1 className="mr-3 min-w-0 max-w-xs truncate text-sm font-medium">{r.doc?.title ?? "Loading…"}</h1>
       {r.doc && (
         <>
           <Segmented
             label="View"
             value={r.viewMode}
-            onChange={r.setViewMode}
+            onChange={changeView}
             options={[
               { id: "page", label: "Page", disabled: !r.doc.has_pdf },
               { id: "reflow", label: "Reflow" },
             ]}
           />
+          <TranslateMenu doc={r.doc} />
+          <BookmarkButton />
           {r.viewMode === "page" && (
             <>
               {!r.editMode && (
                 <div role="group" aria-label="Place a note" className="ml-2 flex items-center gap-0.5">
-                  {PLACE_TOOLS.map((t) => (
+                  {tools.map((t) => (
                     <button
                       key={t.id}
                       type="button"
                       aria-pressed={notes.placeTool === t.id}
-                      aria-label={`${t.label}: click on the page to place it`}
-                      title={`${t.label} (click on the page to place it; Esc cancels)`}
+                      aria-label={`${t.label}: ${hint(t.id)}`}
+                      title={`${t.label} (${hint(t.id)}; Esc cancels)`}
                       onClick={() => notes.setPlaceTool(notes.placeTool === t.id ? null : t.id)}
                       className={`grid size-8 place-items-center rounded-md ${
                         notes.placeTool === t.id ? "bg-accent text-accent-ink" : "text-ink-muted hover:bg-panel hover:text-ink"
@@ -169,7 +209,7 @@ export function Reader({ documentId }: { documentId: string }) {
                 type="button"
                 onClick={toggleEdit}
                 aria-pressed={r.editMode}
-                className={`ml-2 rounded-md px-2.5 py-1 text-sm ${
+                className={`ml-2 shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-sm ${
                   r.editMode ? "bg-accent text-accent-ink" : "text-ink-muted hover:bg-panel hover:text-ink"
                 }`}
               >
@@ -208,6 +248,7 @@ export function Reader({ documentId }: { documentId: string }) {
   return (
     <AppShell
       toolbar={toolbar}
+      belowToolbar={<ReadingProgress />}
       inspectorTabs={
         r.editMode
           ? [{ id: "zones", label: "Zones", content: <ZonePanel /> }]
@@ -224,7 +265,15 @@ export function Reader({ documentId }: { documentId: string }) {
       </div>
       {notes.placeTool && (
         <p role="status" className="sticky top-2 z-30 mx-auto mt-2 w-fit rounded-full bg-ink px-4 py-1.5 text-sm text-canvas shadow">
-          Click on a page to place the {PLACE_TOOLS.find((t) => t.id === notes.placeTool)?.label.toLowerCase()}. Esc cancels.
+          {notes.placeTool === "picture"
+            ? "Click a picture, or drag a box around it, to have it explained."
+            : `Click on a page to place the ${PLACE_TOOLS.find((t) => t.id === notes.placeTool)?.label.toLowerCase()}.`}{" "}
+          Esc cancels.
+        </p>
+      )}
+      {placeError && (
+        <p role="alert" className="mx-auto mt-4 max-w-2xl rounded-lg border border-focus bg-elevated px-4 py-3 text-sm">
+          {placeError}
         </p>
       )}
       {notes.error && (

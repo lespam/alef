@@ -15,8 +15,8 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
   const calcLocked = useLocked("calculator");
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-1 border-b border-line px-3">
-      <div className="flex min-w-0 flex-1 items-center gap-1">{children}</div>
+    <header className="flex min-h-12 shrink-0 items-center gap-1 border-b border-line px-3">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 py-1">{children}</div>
       {!calcLocked && (
       <button
         type="button"

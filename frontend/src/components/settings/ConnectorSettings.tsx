@@ -116,6 +116,29 @@ function ObsidianCard() {
         </a>
         {status?.last_export && <span className="text-xs text-ink-muted">Last export: {when(status.last_export.at)}</span>}
       </div>
+      {status?.vault_ok && (
+        <label className="flex flex-wrap items-center gap-2 text-sm">
+          <span>Export automatically</span>
+          <select
+            value={status.auto_minutes}
+            onChange={(e) =>
+              connectorsApi.setObsidianAuto(Number(e.target.value)).then(setStatus, (err) => setMsg(errorText(err)))
+            }
+            className="rounded-md border border-line bg-canvas px-2 py-1"
+          >
+            <option value={0}>Off</option>
+            <option value={15}>Every 15 minutes</option>
+            <option value={60}>Every hour</option>
+            <option value={1440}>Once a day</option>
+          </select>
+          <span className="text-xs text-ink-muted">While LuminaRead is running. Notes you edited in Obsidian are never overwritten.</span>
+        </label>
+      )}
+      {status?.auto_error && (
+        <p role="alert" className="text-sm">
+          The last automatic export didn’t work: {status.auto_error}
+        </p>
+      )}
       {msg && (
         <p role="status" className="text-sm">
           {msg}

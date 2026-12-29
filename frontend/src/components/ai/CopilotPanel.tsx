@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { AnswerText, speakableAnswer } from "@/components/ai/AnswerText";
 import { Icon } from "@/components/Icon";
 import type { AICitation } from "@/lib/api";
-import { LANGUAGES } from "@/lib/languages";
+import { languageLabel, TRANSLATE_LANGUAGES } from "@/lib/languages";
 import { useCopilot } from "@/lib/stores/copilot";
 import { usePreferences } from "@/lib/stores/preferences";
 import { useReader } from "@/lib/stores/reader";
@@ -75,9 +75,9 @@ export function CopilotPanel() {
         <label className="flex flex-col gap-1 text-ink-muted">
           Answer in
           <select value={lang} onChange={(e) => setPref("aiLanguage", e.target.value)} className={select}>
-            {LANGUAGES.map((l) => (
+            {TRANSLATE_LANGUAGES.map((l) => (
               <option key={l.code} value={l.code}>
-                {l.label}
+                {languageLabel(l)}
               </option>
             ))}
           </select>

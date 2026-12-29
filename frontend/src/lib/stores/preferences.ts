@@ -29,6 +29,8 @@ export interface ReaderPreferences {
   readingMode: ReadingMode;
   readingUnit: ReadingUnit;
   focusStrip: boolean;
+  /** Line at the top of the reader that fills up as you read. */
+  progressLine: boolean;
   /** Clicking a word starts reading aloud from it. */
   clickToRead: boolean;
   /** Language code to translate looked-up words into; "" = no translation. */
@@ -77,6 +79,7 @@ export const DEFAULT_PREFERENCES: ReaderPreferences = {
   readingMode: "continuous",
   readingUnit: "sentence",
   focusStrip: false,
+  progressLine: true,
   clickToRead: true,
   translateTo: "",
   dictionaryCloud: true,
@@ -111,8 +114,8 @@ export const usePreferences = create<PreferencesStore>()(
     }),
     {
       name: "luminaread.preferences",
-      version: 3,
-      // v1 → v2 added TTS fields, v2 → v3 dictionary fields; fill them from defaults.
+      version: 4,
+      // v1 → v2 added TTS fields, v2 → v3 dictionary fields, v3 → v4 progress line; fill them from defaults.
       migrate: (state) => ({ ...DEFAULT_PREFERENCES, ...(state as Partial<ReaderPreferences>) }),
     },
   ),

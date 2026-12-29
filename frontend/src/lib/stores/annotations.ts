@@ -15,7 +15,9 @@ import {
 import { useReader } from "@/lib/stores/reader";
 
 /** Point-placed tools: the next click on a page drops one of these. */
-export type PlaceTool = "sticky_note" | "text_box" | "voice_note";
+export type NoteTool = "sticky_note" | "text_box" | "voice_note";
+/** "picture" selects an area to explain instead of dropping a note. */
+export type PlaceTool = NoteTool | "picture";
 
 export interface LookupRequest {
   term: string;
@@ -197,7 +199,7 @@ export const useAnnotations = create<AnnotationState>()((set, get) => ({
 
   place: async (pageIndex, [x, y]) => {
     const { placeTool, documentId } = get();
-    if (!placeTool || !documentId) return null;
+    if (!placeTool || placeTool === "picture" || !documentId) return null;
     const req: NewAnnotation = { document_id: documentId, page_index: pageIndex, type: placeTool, anchor: {} };
     if (placeTool === "text_box") req.anchor = { rects: [[x, y - 4, x + 220, y + 26]] };
     else req.anchor = { point: [x, y] };

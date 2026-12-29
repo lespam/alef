@@ -12,6 +12,7 @@ make init-db     # create backend/data/luminaread.db
 make dev         # API on :8000, web app on :3000
 ```
 
-Load the browser companion from `extension/` via `chrome://extensions` → *Load unpacked*.
+Load the browser companion from `extension/` via `chrome://extensions` → *Load unpacked*. It reads web pages aloud,
+looks up words and saves articles to your library.
 
 See [CLAUDE.md](./CLAUDE.md) for architecture, schema and conventions.

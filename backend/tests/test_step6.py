@@ -287,3 +287,17 @@ def test_languages():
         "(Traditional)"
     )
     assert languages.name("xx") == "xx"
+
+
+def test_translations_get_a_voice_of_their_language(monkeypatch):
+    from app.services.tts import service
+
+    fit = service.fit_language
+    assert fit("kokoro:af_heart", "es") == "kokoro:ef_dora"
+    assert fit("kokoro:em_alex", "es") == "kokoro:em_alex"  # already Spanish: the person's choice
+    assert fit("gemini:Kore", "hi") == "gemini:Kore"
+    gemini = service.ENGINES["gemini"]
+    monkeypatch.setattr(gemini, "status", lambda: (True, None))
+    assert fit("kokoro:af_heart", "de").startswith("gemini:")
+    monkeypatch.setattr(gemini, "status", lambda: (False, "No key"))
+    assert fit("kokoro:af_heart", "de") == "kokoro:af_heart"

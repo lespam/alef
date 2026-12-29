@@ -1,0 +1,422 @@
+"""Pydantic response models shared by API routers."""
+
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.models import AnnotationType, DocumentStatus, SourceType, ZoneBehavior, ZoneKind
+
+
+class DocumentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+    author: str | None
+    language: str
+    source_type: SourceType
+    page_count: int
+    status: DocumentStatus
+    created_at: datetime
+    updated_at: datetime
+
+
+class HighlightColorOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    key: str
+    label: str
+    color: str
+    tool: str
+    order_index: int
+
+
+class DocumentDetail(DocumentOut):
+    source_uri: str | None
+    error: str | None
+    meta: dict
+    has_pdf: bool = False
+
+
+class PageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    page_index: int
+    width: float
+    height: float
+    rotation: int
+    ocr_applied: bool
+
+
+class WordOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    order_index: int
+    line_index: int
+    sentence_index: int
+    char_start: int
+    char_end: int
+    text: str
+    x0: float | None
+    y0: float | None
+    x1: float | None
+    y1: float | None
+
+
+class ZoneOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    page_id: str
+    order_index: int
+    kind: ZoneKind
+    behavior: ZoneBehavior
+    heading_level: int | None
+    text: str
+    user_edited: bool
+    x0: float | None
+    y0: float | None
+    x1: float | None
+    y1: float | None
+    words: list[WordOut]
+
+
+class PageLayoutOut(BaseModel):
+    page: PageOut
+    zones: list[ZoneOut]
+
+
+BBoxIn = Annotated[list[float], Field(min_length=4, max_length=4)]
+
+
+class ZoneCreate(BaseModel):
+    page_id: str
+    bbox: BBoxIn
+    kind: ZoneKind | None = None  # None: inherit from the zone it was drawn inside
+    behavior: ZoneBehavior = ZoneBehavior.READ_ALOUD
+
+
+class ZoneUpdate(BaseModel):
+    behavior: ZoneBehavior | None = None
+    kind: ZoneKind | None = None
+    heading_level: int | None = Field(default=None, ge=1, le=6)
+    bbox: BBoxIn | None = None
+
+
+class ZoneMerge(BaseModel):
+    zone_ids: list[str] = Field(min_length=2)
+
+
+class ZoneSplit(BaseModel):
+    at_word_id: str
+
+
+class ZoneReorder(BaseModel):
+    page_id: str
+    zone_ids: list[str]
+
+
+class SearchHit(BaseModel):
+    zone_id: str
+    document_id: str
+    page_index: int
+    snippet: str
+
+
+# ------------------------------------------------------------------ TTS & settings
+
+
+class VoiceOut(BaseModel):
+    id: str
+    name: str
+    engine: str
+    language: str
+    gender: str | None = None
+    description: str | None = None
+
+
+class EngineOut(BaseModel):
+    name: str
+    label: str
+    local: bool
+    available: bool
+    reason: str | None
+
+
+class VoicesOut(BaseModel):
+    engines: list[EngineOut]
+    voices: list[VoiceOut]
+    default_voice: str | None
+
+
+class TimingOut(BaseModel):
+    word_id: str | None
+    token: str
+    start_ts: float
+    end_ts: float
+
+
+class SynthesizeIn(BaseModel):
+    zone_id: str
+    voice: str | None = None
+
+
+class SynthesizeOut(BaseModel):
+    render_id: str
+    zone_id: str
+    voice: str
+    audio_url: str
+    duration_s: float
+    estimated: bool
+    timings: list[TimingOut]
+
+
+class SpeakIn(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
+    voice: str | None = None
+    language: str = "en"
+
+
+class SpeakOut(BaseModel):
+    voice: str
+    audio_url: str
+    duration_s: float
+    estimated: bool
+    timings: list[TimingOut]
+
+
+class ExportIn(BaseModel):
+    document_id: str
+    format: Literal["mp3", "m4b", "wav"] = "mp3"
+    voice: str | None = None
+    rate: float = Field(default=1.0, ge=0.5, le=3.5)
+    pitch: float = Field(default=0.0, ge=-6, le=6)
+    zone_ids: list[str] | None = None
+    pages: tuple[int, int] | None = None  # inclusive, 0-based
+
+
+class TTSPrefs(BaseModel):
+    voice: str | None = None
+    gemini_model: str | None = None
+    gemini_style: str | None = Field(default=None, max_length=300)
+
+
+class SecretStatus(BaseModel):
+    name: str
+    configured: bool
+    source: Literal["env", "keyring", "file"] | None
+    hint: str | None
+    read_only: bool
+
+
+class SecretIn(BaseModel):
+    value: str = Field(min_length=8, max_length=512)
+
+
+class KeyTestOut(BaseModel):
+    ok: bool
+    message: str
+
+
+# ------------------------------------------------------------------ annotations
+
+
+class AnnotationIn(BaseModel):
+    document_id: str
+    page_index: int = Field(ge=0)
+    type: AnnotationType
+    color_key: str | None = None
+    anchor: dict = Field(default_factory=dict)
+    body: dict = Field(default_factory=dict)
+    tags: list[str] = Field(default_factory=list, max_length=20)
+
+
+class AnnotationPatch(BaseModel):
+    color_key: str | None = None
+    anchor: dict | None = None
+    body: dict | None = None
+    tags: list[str] | None = Field(default=None, max_length=20)
+
+
+class AnnotationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    document_id: str
+    page_index: int
+    type: AnnotationType
+    color_key: str | None
+    quoted_text: str | None
+    anchor: dict
+    body: dict
+    tags: list
+    has_audio: bool = False
+    created_at: datetime
+    updated_at: datetime
+
+
+class BubbleCheckIn(BaseModel):
+    response: int | bool | str | dict[str, str] | None = None
+
+
+class BubbleCheckOut(BaseModel):
+    graded: bool
+    correct: bool | None
+    explanation: str | None
+
+
+class HighlightColorPatch(BaseModel):
+    label: str | None = Field(default=None, min_length=1, max_length=64)
+    color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+
+
+class OutlineItem(BaseModel):
+    annotation_id: str
+    page_index: int
+    text: str
+    note: str
+    type: str
+
+
+class OutlineGroup(BaseModel):
+    color_key: str | None
+    label: str
+    color: str | None
+    items: list[OutlineItem]
+
+
+class StudyOutline(BaseModel):
+    document_id: str
+    title: str
+    groups: list[OutlineGroup]
+    markdown: str
+
+
+# ----------------------------------------------------------------- study tools
+
+
+class Definition(BaseModel):
+    pos: str = ""
+    text: str
+    examples: list[str] = Field(default_factory=list)
+
+
+class LookupOut(BaseModel):
+    term: str
+    language: str
+    syllables: list[str]
+    phonetic: str | None
+    simple_definition: str | None
+    definitions: list[Definition]
+    synonyms: list[str]
+    translation: str | None
+    translation_language: str | None
+    icon: str | None
+    sources: list[str]
+    notice: str | None
+
+
+class ReferenceStatus(BaseModel):
+    syllables: bool
+    phonetic: bool
+    wordnet: bool
+    wordnet_reason: str | None
+    cloud: bool
+
+
+class CalcIn(BaseModel):
+    expression: str = Field(max_length=500)
+    language: str = "en"
+
+
+class CalcOut(BaseModel):
+    value: float | None
+    display: str
+    spoken: str
+    expression_spoken: str
+    error: str | None
+
+
+class CornellRow(BaseModel):
+    id: str = ""
+    cue: str = Field(default="", max_length=5000)
+    note: str = Field(default="", max_length=20000)
+    source: dict | None = None
+
+
+class CornellIn(BaseModel):
+    document_id: str | None = None
+    title: str | None = Field(default=None, max_length=512)
+    from_annotations: bool = True
+    colors: list[str] | None = None
+
+
+class CornellPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=512)
+    rows: list[CornellRow] | None = Field(default=None, max_length=1000)
+    summary: str | None = Field(default=None, max_length=20000)
+
+
+class CornellOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    document_id: str | None
+    title: str
+    rows: list[CornellRow]
+    summary: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class VocabIn(BaseModel):
+    term: str = Field(min_length=1, max_length=256)
+    document_id: str | None = None
+    annotation_id: str | None = None
+    page_index: int | None = None
+    language: str = "en"
+    context: str = Field(default="", max_length=2000)
+    translate_to: str = ""
+    lookup: bool = True
+    cloud: bool = True
+
+
+class VocabFromAnnotations(BaseModel):
+    document_id: str
+    color_key: str = "vocabulary"
+    translate_to: str = ""
+    cloud: bool = True
+
+
+class VocabPatch(BaseModel):
+    term: str | None = Field(default=None, min_length=1, max_length=256)
+    definition: str | None = None
+    translation: str | None = None
+    translation_language: str | None = None
+    syllables: list[str] | None = None
+    phonetic: str | None = None
+    synonyms: list[str] | None = None
+    icon: str | None = Field(default=None, max_length=64)
+
+
+class VocabOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    document_id: str | None
+    annotation_id: str | None
+    term: str
+    language: str
+    definition: str | None
+    translation: str | None
+    translation_language: str | None
+    syllables: list[str]
+    phonetic: str | None
+    synonyms: list[str]
+    icon: str | None
+    page_index: int | None
+    created_at: datetime
+    updated_at: datetime

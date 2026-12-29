@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE LexicalResource SYSTEM "http://globalwordnet.github.io/schemas/WN-LMF-1.1.dtd">
+<LexicalResource xmlns:dc="https://globalwordnet.github.io/schemas/dc/">
+  <Lexicon id="oewn" label="Mini OEWN" language="en" email="lumina@example.org" license="https://creativecommons.org/licenses/by/4.0/" version="2024">
+    <LexicalEntry id="oewn-fluency-n"><Lemma writtenForm="fluency" partOfSpeech="n"/><Sense id="oewn-fluency-n-1" synset="oewn-1-n"/></LexicalEntry>
+    <LexicalEntry id="oewn-eloquence-n"><Lemma writtenForm="eloquence" partOfSpeech="n"/><Sense id="oewn-eloquence-n-1" synset="oewn-1-n"/></LexicalEntry>
+    <LexicalEntry id="oewn-fluidity-n"><Lemma writtenForm="fluidity" partOfSpeech="n"/><Sense id="oewn-fluidity-n-1" synset="oewn-2-n"/><Sense id="oewn-fluidity-n-2" synset="oewn-1-n"/></LexicalEntry>
+    <Synset id="oewn-1-n" ili="" partOfSpeech="n"><Definition>powerful and effective language</Definition><Example>his fluency impressed everyone</Example></Synset>
+    <Synset id="oewn-2-n" ili="" partOfSpeech="n"><Definition>the property of flowing easily</Definition></Synset>
+  </Lexicon>
+</LexicalResource>

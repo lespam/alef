@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>LuminaRead</title>
+    <style>
+      :root { color-scheme: light dark; --canvas:#FAF9F6; --ink:#1C1C1E; --muted:#4B4B54; --line:#E4E1D8; --ok:#15803D; --warn:#B45309; }
+      @media (prefers-color-scheme: dark) { :root { --canvas:#111215; --ink:#ECECEF; --muted:#B4B4BC; --line:#2A2D35; --ok:#4ADE80; --warn:#FBBF24; } }
+      body { margin:0; width:300px; padding:16px; background:var(--canvas); color:var(--ink); font:14px/1.5 system-ui, sans-serif; }
+      h1 { font-size:15px; margin:0 0 12px; }
+      .status { display:flex; gap:8px; align-items:center; padding:10px; border:1px solid var(--line); border-radius:8px; }
+      .dot { width:10px; height:10px; border-radius:50%; background:var(--muted); }
+      .ok .dot { background:var(--ok); } .off .dot { background:var(--warn); }
+      label { display:block; margin-top:12px; color:var(--muted); font-size:12px; }
+      input { width:100%; box-sizing:border-box; margin-top:4px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:transparent; color:var(--ink); }
+      button { margin-top:8px; padding:6px 10px; border-radius:6px; border:1px solid var(--line); background:transparent; color:var(--ink); cursor:pointer; }
+      :focus-visible { outline:3px solid #D97706; outline-offset:2px; }
+    </style>
+  </head>
+  <body>
+    <h1>LuminaRead</h1>
+    <div id="status" class="status" role="status" aria-live="polite"><span class="dot"></span><span id="status-text">Checking…</span></div>
+    <label for="api-base">Backend URL</label>
+    <input id="api-base" type="url" spellcheck="false" />
+    <button id="save" type="button">Save &amp; reconnect</button>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

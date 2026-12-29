@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "LuminaRead — Read & Clip the Web",
+  "short_name": "LuminaRead",
+  "version": "0.1.0",
+  "description": "Read web pages aloud with synchronized highlighting and clip clean articles into LuminaRead and Obsidian.",
+  "minimum_chrome_version": "120",
+  "permissions": ["storage", "contextMenus", "activeTab", "scripting"],
+  "host_permissions": ["http://localhost:8000/*", "http://127.0.0.1:8000/*"],
+  "background": { "service_worker": "src/background.js", "type": "module" },
+  "action": { "default_title": "LuminaRead", "default_popup": "src/popup.html" }
+}

@@ -15,7 +15,7 @@ from app.models import ZoneBehavior, ZoneKind
 BBox = tuple[float, float, float, float]
 
 # Words that end a sentence (abbreviations are rare enough in body text to accept).
-_SENTENCE_END = re.compile(r"[.!?…][\"'”’)\]]*$")
+_SENTENCE_END = re.compile(r"[.!?…।॥][\"'”’)\]]*$")
 _HEADER_FOOTER_BAND = 0.08  # top/bottom 8% of the page height
 
 

@@ -115,7 +115,10 @@ def chat(
                         "model": model,
                         "stream": False,
                         "messages": [{"role": "system", "content": system}, *messages],
-                        "options": {"temperature": temperature},
+                        "options": {
+                            "temperature": temperature,
+                            **({"num_ctx": params["num_ctx"]} if params.get("num_ctx") else {}),
+                        },
                     },
                 )
             if res.status_code != 200:
@@ -128,6 +131,8 @@ def chat(
                 for m in messages
             )
             body = {"model": model, "input": f"{system}\n\n{transcript}\n\nAssistant:"}
+            if params.get("thinking"):  # "low": much faster for mechanical work
+                body["generation_config"] = {"thinking_level": params["thinking"]}
             with _client() as c:
                 res = c.post(
                     f"{gemini_engine.API_BASE}/interactions",

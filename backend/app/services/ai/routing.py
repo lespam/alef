@@ -23,6 +23,7 @@ TASKS = {
     "draft_assist": "Writing help",
     "quiz_generation": "Practice questions",
     "figure_explain": "Explain a picture",
+    "translate": "Translate documents",
     "embeddings": "Search index (embeddings)",
 }
 CLOUD_ORDER = ("gemini", "anthropic", "openai")
@@ -95,13 +96,19 @@ def resolve_sync(
     raise NoProvider(f"{why}. {hint}")
 
 
+async def configured(session: AsyncSession, task: str) -> Route:
+    """The person's choice for a task, whether or not it can run right now."""
+    row = await session.get(AIRoute, task)
+    if row is None:
+        return Route(task, "ollama", _default_model("ollama", task) or "")
+    return Route(task, str(row.provider), row.model, dict(row.params or {}))
+
+
 async def resolve(session: AsyncSession, task: str, avail: dict | None = None) -> Route:
     import asyncio
 
-    row = await session.get(AIRoute, task)
-    provider = str(row.provider) if row else "ollama"
-    model = row.model if row else (_default_model("ollama", task) or "")
-    params = dict(row.params or {}) if row else {}
+    choice = await configured(session, task)
+    provider, model, params = choice.provider, choice.model, choice.params
     cfg = await get_ai_settings(session)
     avail = avail or await asyncio.to_thread(providers.availability)
     return resolve_sync(task, provider, model, params, cfg["cloud_fallback"], avail)

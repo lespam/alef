@@ -13,7 +13,7 @@ from app.api.schemas import (
     SearchHit,
 )
 from app.db import SessionLocal
-from app.models import Document, HighlightColor, Page, Zone
+from app.models import Document, HighlightColor, Page, SourceType, Zone
 from app.services import ingest, search_index
 
 router = APIRouter(tags=["library"])
@@ -78,6 +78,9 @@ async def reprocess_document(
     document_id: str, session: Session, background: BackgroundTasks
 ) -> DocumentDetail:
     doc = await _get_doc(session, document_id)
+    if doc.source_type == SourceType.PDF and (doc.meta or {}).get("translation"):
+        # Its words come from the translator; reading them back from the PDF would be worse.
+        raise HTTPException(status_code=409, detail="Translate the original again instead.")
     background.add_task(_ingest_in_background, doc.id)
     return _detail(doc)
 

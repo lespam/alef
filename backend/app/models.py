@@ -213,6 +213,48 @@ class Word(BBoxMixin, Base):
     zone: Mapped[Zone] = relationship(back_populates="words")
 
 
+# ----------------------------------------------------------------- translation
+
+
+class JobStatus(enum.StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class TranslationJob(TimestampMixin, Base):
+    """One "translate this document" request; the result is a new library document."""
+
+    __tablename__ = "translation_jobs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    document_id: Mapped[str] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    target_language: Mapped[str] = mapped_column(String(16))
+    status: Mapped[JobStatus] = mapped_column(_enum(JobStatus), default=JobStatus.QUEUED)
+    provider: Mapped[str] = mapped_column(String(32))
+    model: Mapped[str] = mapped_column(String(128))
+    done: Mapped[int] = mapped_column(Integer, default=0)  # segments finished
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text)
+    result_document_id: Mapped[str | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL")
+    )
+
+
+class TranslationMemory(Base):
+    """Finished segments, so an interrupted or repeated translation reuses them."""
+
+    __tablename__ = "translation_memory"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)  # sha256(model, lang, text)
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 # ------------------------------------------------------------------------- TTS
 
 

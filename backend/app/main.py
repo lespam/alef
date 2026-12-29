@@ -17,6 +17,7 @@ from app.api import (
     profiles,
     reference,
     sketches,
+    translation,
     tts,
     vocabulary,
     writing,
@@ -26,6 +27,7 @@ from app.api import settings as settings_api
 from app.config import get_settings
 from app.db import SessionLocal, init_db
 from app.seed import seed_defaults
+from app.services.translation import jobs
 
 
 @asynccontextmanager
@@ -36,6 +38,7 @@ async def lifespan(_app: FastAPI):
     await init_db()
     async with SessionLocal() as session:
         await seed_defaults(session)
+        await jobs.mark_interrupted(session)
     yield
 
 
@@ -52,6 +55,7 @@ def create_app() -> FastAPI:
     )
     app.include_router(health.router, prefix="/api")
     app.include_router(library.router, prefix="/api")
+    app.include_router(translation.router, prefix="/api")
     app.include_router(zones.router, prefix="/api")
     app.include_router(tts.router, prefix="/api")
     app.include_router(annotations.router, prefix="/api")

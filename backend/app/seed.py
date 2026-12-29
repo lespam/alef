@@ -23,6 +23,7 @@ DEFAULT_ROUTES = [
     ("quiz_generation", AIProvider.OLLAMA, "llama3.1:8b"),
     ("socratic_tutor", AIProvider.OLLAMA, "llama3.1:8b"),
     ("figure_explain", AIProvider.OLLAMA, "llava:7b"),
+    ("translate", AIProvider.OLLAMA, "llama3.1:8b"),
     ("embeddings", AIProvider.OLLAMA, "nomic-embed-text"),
 ]
 

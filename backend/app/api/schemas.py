@@ -5,7 +5,14 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models import AnnotationType, DocumentStatus, SourceType, ZoneBehavior, ZoneKind
+from app.models import (
+    AnnotationType,
+    DocumentStatus,
+    JobStatus,
+    SourceType,
+    ZoneBehavior,
+    ZoneKind,
+)
 
 
 class DocumentOut(BaseModel):
@@ -845,3 +852,27 @@ class SketchSummary(BaseModel):
 
 class SketchOut(SketchSummary):
     scene: dict[str, Any]
+
+
+# ------------------------------------------------------------------ document translation
+
+
+class TranslateIn(BaseModel):
+    language: str = Field(max_length=16)
+    provider: Literal["ollama", "gemini", "anthropic", "openai"] | None = None
+
+
+class TranslationJobOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    document_id: str
+    target_language: str
+    status: JobStatus
+    provider: str
+    model: str
+    done: int
+    total: int
+    error: str | None
+    result_document_id: str | None
+    created_at: datetime

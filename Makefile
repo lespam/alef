@@ -1,5 +1,5 @@
 # LuminaRead developer commands. Run `make help`.
-.PHONY: help install install-backend install-frontend init-db reference-data dev dev-backend dev-frontend test lint typecheck build check
+.PHONY: help install install-backend install-frontend init-db reference-data dev dev-backend dev-frontend test lint typecheck build offline offline-data test-offline check
 
 help:
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -39,4 +39,13 @@ typecheck: ## Frontend type check
 build: ## Frontend production build
 	cd frontend && npm run build
 
-check: lint test typecheck build ## Everything CI should run
+offline: ## Build the offline web app (frontend/offline/dist)
+	cd frontend && npm run build:offline
+
+test-offline: ## Tests of the offline web app
+	cd frontend && npm run test:offline
+
+offline-data: ## Rebuild the offline app dictionaries (needs `make reference-data`)
+	cd backend && uv run --extra reference python -m scripts.offline_data ../frontend/offline/public/data
+
+check: lint test typecheck build test-offline offline ## Everything CI should run

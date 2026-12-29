@@ -3,6 +3,8 @@
  * Keep in sync with backend/app/api/schemas.py and CLAUDE.md §5.
  */
 
+import { apiFetch } from "@/lib/platform";
+
 export type DocumentStatus = "pending" | "processing" | "ready" | "failed";
 export type ZoneBehavior = "READ_ALOUD" | "SILENT" | "IGNORE";
 export type ZoneKind =
@@ -111,7 +113,7 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api${path}`, {
+  const res = await apiFetch(`/api${path}`, {
     ...init,
     headers: { Accept: "application/json", ...(init?.headers ?? {}) },
   });
@@ -306,7 +308,7 @@ export const ttsApi = {
     pitch: number;
     pages?: [number, number];
   }): Promise<{ blob: Blob; filename: string }> => {
-    const res = await fetch("/api/tts/export", json("POST", body));
+    const res = await apiFetch("/api/tts/export", json("POST", body));
     if (!res.ok) {
       const detail = await res.json().catch(() => ({ detail: res.statusText }));
       throw new ApiError(res.status, detail.detail ?? res.statusText);
@@ -405,7 +407,7 @@ export const annotationsApi = {
   list: (documentId: string) => request<Annotation[]>(`/documents/${documentId}/annotations`),
   /** The document's PDF with every mark as a real PDF annotation (the original is untouched). */
   annotatedPdf: async (documentId: string): Promise<{ blob: Blob; filename: string; count: number }> => {
-    const res = await fetch(`/api/documents/${documentId}/annotated.pdf`);
+    const res = await apiFetch(`/api/documents/${documentId}/annotated.pdf`);
     if (!res.ok) {
       const detail = await res.json().catch(() => ({ detail: res.statusText }));
       throw new ApiError(res.status, detail.detail ?? res.statusText);

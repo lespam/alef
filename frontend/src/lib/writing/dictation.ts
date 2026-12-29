@@ -60,7 +60,14 @@ export async function startDictation(
       }
       h.onInterim?.(interim);
     };
-    rec.onerror = (e) => h.onError?.(e.error === "not-allowed" ? "Microphone permission was denied." : `Dictation error: ${e.error}`);
+    rec.onerror = (e) =>
+      h.onError?.(
+        e.error === "not-allowed"
+          ? "Microphone permission was denied."
+          : e.error === "network"
+            ? "Dictation in this browser needs an internet connection."
+            : `Dictation error: ${e.error}`,
+      );
     rec.onend = () => {
       h.onInterim?.("");
       h.onState?.("idle");

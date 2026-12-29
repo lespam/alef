@@ -1,0 +1,517 @@
+{
+ "calculator": [
+  {
+   "expression": "3+4*2",
+   "language": "en",
+   "result": {
+    "value": 11.0,
+    "display": "11",
+    "spoken": "3 plus 4 times 2 equals 11",
+    "expression_spoken": "3 plus 4 times 2",
+    "error": null
+   }
+  },
+  {
+   "expression": "3+4*2",
+   "language": "es",
+   "result": {
+    "value": 11.0,
+    "display": "11",
+    "spoken": "3 más 4 por 2 es igual a 11",
+    "expression_spoken": "3 más 4 por 2",
+    "error": null
+   }
+  },
+  {
+   "expression": "1/3",
+   "language": "en",
+   "result": {
+    "value": 0.3333333333333333,
+    "display": "0.3333333333",
+    "spoken": "1 divided by 3 equals 0 point 3333333333",
+    "expression_spoken": "1 divided by 3",
+    "error": null
+   }
+  },
+  {
+   "expression": "2^3^2",
+   "language": "en",
+   "result": {
+    "value": 512.0,
+    "display": "512",
+    "spoken": "2 to the power of 3 to the power of 2 equals 512",
+    "expression_spoken": "2 to the power of 3 to the power of 2",
+    "error": null
+   }
+  },
+  {
+   "expression": "-2^2",
+   "language": "en",
+   "result": {
+    "value": 4.0,
+    "display": "4",
+    "spoken": "negative 2 to the power of 2 equals 4",
+    "expression_spoken": "negative 2 to the power of 2",
+    "error": null
+   }
+  },
+  {
+   "expression": "√9+1",
+   "language": "es",
+   "result": {
+    "value": 4.0,
+    "display": "4",
+    "spoken": "la raíz cuadrada de 9 más 1 es igual a 4",
+    "expression_spoken": "la raíz cuadrada de 9 más 1",
+    "error": null
+   }
+  },
+  {
+   "expression": "sqrt(16)",
+   "language": "en",
+   "result": {
+    "value": 4.0,
+    "display": "4",
+    "spoken": "the square root of open parenthesis 16 close parenthesis equals 4",
+    "expression_spoken": "the square root of open parenthesis 16 close parenthesis",
+    "error": null
+   }
+  },
+  {
+   "expression": "50%",
+   "language": "es",
+   "result": {
+    "value": 0.5,
+    "display": "0.5",
+    "spoken": "50 por ciento es igual a 0 coma 5",
+    "expression_spoken": "50 por ciento",
+    "error": null
+   }
+  },
+  {
+   "expression": "0,1+0,2",
+   "language": "es",
+   "result": {
+    "value": 0.30000000000000004,
+    "display": "0.3",
+    "spoken": "0 coma 1 más 0 coma 2 es igual a 0 coma 3",
+    "expression_spoken": "0 coma 1 más 0 coma 2",
+    "error": null
+   }
+  },
+  {
+   "expression": "1/0",
+   "language": "es",
+   "result": {
+    "value": null,
+    "display": "Error",
+    "spoken": "No se puede dividir entre cero.",
+    "expression_spoken": "1 dividido entre 0",
+    "error": "div0"
+   }
+  },
+  {
+   "expression": "3+",
+   "language": "en",
+   "result": {
+    "value": null,
+    "display": "Error",
+    "spoken": "The expression is not complete.",
+    "expression_spoken": "3 plus",
+    "error": "incomplete"
+   }
+  },
+  {
+   "expression": "(2",
+   "language": "en",
+   "result": {
+    "value": null,
+    "display": "Error",
+    "spoken": "The expression is not complete.",
+    "expression_spoken": "open parenthesis 2",
+    "error": "incomplete"
+   }
+  },
+  {
+   "expression": "abc",
+   "language": "en",
+   "result": {
+    "value": null,
+    "display": "Error",
+    "spoken": "That is not a valid expression.",
+    "expression_spoken": "abc",
+    "error": "bad"
+   }
+  },
+  {
+   "expression": "9^99",
+   "language": "en",
+   "result": {
+    "value": null,
+    "display": "Error",
+    "spoken": "The number is too large.",
+    "expression_spoken": "9 to the power of 99",
+    "error": "too_big"
+   }
+  },
+  {
+   "expression": "1234567.891*10",
+   "language": "en",
+   "result": {
+    "value": 12345678.91,
+    "display": "12345678.91",
+    "spoken": "1234567 point 891 times 10 equals 12345678 point 91",
+    "expression_spoken": "1234567 point 891 times 10",
+    "error": null
+   }
+  },
+  {
+   "expression": "-5+2",
+   "language": "en",
+   "result": {
+    "value": -3.0,
+    "display": "-3",
+    "spoken": "negative 5 plus 2 equals negative 3",
+    "expression_spoken": "negative 5 plus 2",
+    "error": null
+   }
+  },
+  {
+   "expression": "√(0-4)",
+   "language": "en",
+   "result": {
+    "value": null,
+    "display": "Error",
+    "spoken": "That is not a valid expression.",
+    "expression_spoken": "the square root of open parenthesis 0 minus 4 close parenthesis",
+    "error": "bad"
+   }
+  },
+  {
+   "expression": "200*10%",
+   "language": "en",
+   "result": {
+    "value": 20.0,
+    "display": "20",
+    "spoken": "200 times 10 percent equals 20",
+    "expression_spoken": "200 times 10 percent",
+    "error": null
+   }
+  }
+ ],
+ "citations": [
+  {
+   "csl": {
+    "type": "article-journal",
+    "title": "Reading And The Brain: A study of DNA",
+    "container-title": "Journal of Reading",
+    "author": [
+     {
+      "family": "García",
+      "given": "Ana María"
+     },
+     {
+      "family": "Lee",
+      "given": "Jean-Paul"
+     }
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2021,
+       5,
+       3
+      ]
+     ]
+    },
+    "volume": "12",
+    "issue": "3",
+    "page": "10-22",
+    "DOI": "10.1000/xyz123"
+   },
+   "key": "garcia2021reading",
+   "formatted": {
+    "apa": "García, A. M., & Lee, J.-P. (2021). Reading and the brain: A study of DNA. *Journal of Reading*, *12*(3), 10–22. https://doi.org/10.1000/xyz123",
+    "mla": "García, Ana María, and Jean-Paul Lee. “Reading And The Brain: A study of DNA.” *Journal of Reading*, vol. 12, no. 3, 3 May 2021, pp. 10–22, doi.org/10.1000/xyz123.",
+    "bibtex": "@article{garcia2021reading,\n  author = {García, Ana María and Lee, Jean-Paul},\n  title = {{Reading And The Brain: A study of DNA}},\n  journal = {Journal of Reading},\n  volume = {12},\n  number = {3},\n  pages = {10--22},\n  doi = {10.1000/xyz123},\n  year = {2021}\n}",
+    "apa_in_text": "(García & Lee, 2021)",
+    "mla_in_text": "(García and Lee)"
+   }
+  },
+  {
+   "csl": {
+    "type": "book",
+    "title": "How We Learn",
+    "author": [
+     {
+      "family": "Dehaene",
+      "given": "Stanislas"
+     }
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2020
+      ]
+     ]
+    },
+    "publisher": "Viking",
+    "edition": "2nd"
+   },
+   "key": "dehaene2020learn",
+   "formatted": {
+    "apa": "Dehaene, S. (2020). *How we learn* (2nd ed.). Viking.",
+    "mla": "Dehaene, Stanislas. *How We Learn*. 2nd ed., Viking, 2020.",
+    "bibtex": "@book{dehaene2020learn,\n  author = {Dehaene, Stanislas},\n  title = {{How We Learn}},\n  publisher = {Viking},\n  edition = {2nd},\n  year = {2020}\n}",
+    "apa_in_text": "(Dehaene, 2020)",
+    "mla_in_text": "(Dehaene)"
+   }
+  },
+  {
+   "csl": {
+    "type": "chapter",
+    "title": "Dyslexia today",
+    "container-title": "Handbook of Literacy",
+    "publisher": "Press & Co",
+    "author": [
+     {
+      "family": "A",
+      "given": "B"
+     },
+     {
+      "family": "C",
+      "given": "D"
+     },
+     {
+      "family": "E",
+      "given": "F"
+     }
+    ],
+    "editor": [
+     {
+      "family": "Ruiz",
+      "given": "Eva"
+     }
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2019
+      ]
+     ]
+    },
+    "page": "5"
+   },
+   "key": "a2019dyslexia",
+   "formatted": {
+    "apa": "A, B., C, D., & E, F. (2019). Dyslexia today. In E. Ruiz (Ed.), *Handbook of Literacy* (pp. 5). Press & Co.",
+    "mla": "A, B, et al. “Dyslexia today.” *Handbook of Literacy*, edited by Eva Ruiz, Press & Co, 2019, p. 5.",
+    "bibtex": "@incollection{a2019dyslexia,\n  author = {A, B and C, D and E, F},\n  title = {{Dyslexia today}},\n  booktitle = {Handbook of Literacy},\n  pages = {5},\n  publisher = {Press \\& Co},\n  year = {2019}\n}",
+    "apa_in_text": "(A et al., 2019)",
+    "mla_in_text": "(A et al.)"
+   }
+  },
+  {
+   "csl": {
+    "type": "webpage",
+    "title": "What is reading?",
+    "container-title": "Reading Hub",
+    "URL": "https://example.org/a_b",
+    "author": [
+     {
+      "literal": "Reading Hub"
+     }
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2022,
+       1,
+       9
+      ]
+     ]
+    }
+   },
+   "key": "readinghub2022what",
+   "formatted": {
+    "apa": "Reading Hub. (2022, January 9). *What is reading?*. https://example.org/a_b",
+    "mla": "Reading Hub. “What is reading?” *Reading Hub*, 9 Jan. 2022, example.org/a_b.",
+    "bibtex": "@misc{readinghub2022what,\n  author = {Reading Hub},\n  title = {{What is reading?}},\n  booktitle = {Reading Hub},\n  url = {https://example.org/a_b},\n  year = {2022}\n}",
+    "apa_in_text": "(Reading Hub, 2022)",
+    "mla_in_text": "(Reading Hub)"
+   }
+  },
+  {
+   "csl": {
+    "type": "report",
+    "title": "No author here"
+   },
+   "key": "author",
+   "formatted": {
+    "apa": "*No author here* (n.d.).",
+    "mla": "*No author here*.",
+    "bibtex": "@techreport{author,\n  title = {{No author here}}\n}",
+    "apa_in_text": "(*No author here*, n.d.)",
+    "mla_in_text": "(*No author here*)"
+   }
+  }
+ ],
+ "bibliography": {
+  "apa": "## References\n\nA, B., C, D., & E, F. (2019). Dyslexia today. In E. Ruiz (Ed.), *Handbook of Literacy* (pp. 5). Press & Co.\n\nDehaene, S. (2020). *How we learn* (2nd ed.). Viking.\n\nGarcía, A. M., & Lee, J.-P. (2021). Reading and the brain: A study of DNA. *Journal of Reading*, *12*(3), 10–22. https://doi.org/10.1000/xyz123\n\n*No author here* (n.d.).\n\nReading Hub. (2022, January 9). *What is reading?*. https://example.org/a_b\n",
+  "mla": "## Works Cited\n\nA, B, et al. “Dyslexia today.” *Handbook of Literacy*, edited by Eva Ruiz, Press & Co, 2019, p. 5.\n\nDehaene, Stanislas. *How We Learn*. 2nd ed., Viking, 2020.\n\nGarcía, Ana María, and Jean-Paul Lee. “Reading And The Brain: A study of DNA.” *Journal of Reading*, vol. 12, no. 3, 3 May 2021, pp. 10–22, doi.org/10.1000/xyz123.\n\n*No author here*.\n\nReading Hub. “What is reading?” *Reading Hub*, 9 Jan. 2022, example.org/a_b.\n",
+  "bibtex": "@article{garcia2021reading,\n  author = {García, Ana María and Lee, Jean-Paul},\n  title = {{Reading And The Brain: A study of DNA}},\n  journal = {Journal of Reading},\n  volume = {12},\n  number = {3},\n  pages = {10--22},\n  doi = {10.1000/xyz123},\n  year = {2021}\n}\n\n@book{dehaene2020learn,\n  author = {Dehaene, Stanislas},\n  title = {{How We Learn}},\n  publisher = {Viking},\n  edition = {2nd},\n  year = {2020}\n}\n\n@incollection{a2019dyslexia,\n  author = {A, B and C, D and E, F},\n  title = {{Dyslexia today}},\n  booktitle = {Handbook of Literacy},\n  pages = {5},\n  publisher = {Press \\& Co},\n  year = {2019}\n}\n\n@misc{readinghub2022what,\n  author = {Reading Hub},\n  title = {{What is reading?}},\n  booktitle = {Reading Hub},\n  url = {https://example.org/a_b},\n  year = {2022}\n}\n\n@techreport{author,\n  title = {{No author here}}\n}\n"
+ },
+ "writing": {
+  "nodes": [
+   {
+    "id": "a",
+    "position": {
+     "x": 0,
+     "y": 0
+    },
+    "data": {
+     "label": "Idea a",
+     "notes": ""
+    }
+   },
+   {
+    "id": "c",
+    "position": {
+     "x": 300,
+     "y": 105
+    },
+    "data": {
+     "label": "Idea c",
+     "notes": "note c"
+    }
+   },
+   {
+    "id": "b",
+    "position": {
+     "x": 0,
+     "y": 110
+    },
+    "data": {
+     "label": "Idea b",
+     "notes": ""
+    }
+   },
+   {
+    "id": "d",
+    "position": {
+     "x": 0,
+     "y": 200
+    },
+    "data": {
+     "label": "Idea d",
+     "notes": ""
+    }
+   },
+   {
+    "id": "e",
+    "position": {
+     "x": 0,
+     "y": 300
+    },
+    "data": {
+     "label": "Idea e",
+     "notes": "deep"
+    }
+   },
+   {
+    "id": "f",
+    "position": {
+     "x": 0,
+     "y": 400
+    },
+    "data": {
+     "label": "Idea f",
+     "notes": "deeper"
+    }
+   },
+   {
+    "id": "g",
+    "position": {
+     "x": 900,
+     "y": 50
+    },
+    "data": {
+     "label": "Idea g",
+     "notes": ""
+    }
+   },
+   {
+    "id": "x",
+    "position": {
+     "x": 0,
+     "y": 900
+    },
+    "data": {
+     "label": "Idea x",
+     "notes": ""
+    }
+   },
+   {
+    "id": "y",
+    "position": {
+     "x": 0,
+     "y": 950
+    },
+    "data": {
+     "label": "Idea y",
+     "notes": ""
+    }
+   }
+  ],
+  "edges": [
+   {
+    "id": "ac",
+    "source": "a",
+    "target": "c"
+   },
+   {
+    "id": "ab",
+    "source": "a",
+    "target": "b"
+   },
+   {
+    "id": "bd",
+    "source": "b",
+    "target": "d"
+   },
+   {
+    "id": "de",
+    "source": "d",
+    "target": "e"
+   },
+   {
+    "id": "ef",
+    "source": "e",
+    "target": "f"
+   },
+   {
+    "id": "xy",
+    "source": "x",
+    "target": "y"
+   },
+   {
+    "id": "yx",
+    "source": "y",
+    "target": "x"
+   },
+   {
+    "id": "cb",
+    "source": "c",
+    "target": "b"
+   }
+  ],
+  "outline": "I. Idea a\n    A. Idea b\n        1. Idea d\n            a. Idea e\n                _deep_\n                a. Idea f\n                    _deeper_\n    B. Idea c\n        _note c_\nII. Idea g\nIII. Idea x\n    A. Idea y\n",
+  "scaffold": "# Idea a\n\n\n## Idea b\n\n\n### Idea d\n\n\n- Idea e — deep\n- Idea f — deeper\n\n\n## Idea c\n\n> note c\n\n\n# Idea g\n\n\n# Idea x\n\n\n## Idea y\n",
+  "topic_words": [
+   "Idea",
+   "note",
+   "deep",
+   "deeper"
+  ]
+ }
+}

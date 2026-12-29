@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { AppShell } from "@/components/AppShell";
 import { api, studyApi, type CornellNote, type DocumentSummary, type VocabEntry } from "@/lib/api";
+import { goTo } from "@/lib/platform";
 
 import { VocabCard } from "./VocabCard";
 
@@ -35,7 +36,7 @@ export function StudyLibrary() {
 
   const newBlank = async () => {
     const n = await studyApi.cornellCreate({ document_id: docFilter || null, from_annotations: !!docFilter });
-    window.location.href = `/study/cornell/${n.id}`;
+    goTo(`/study/cornell/${n.id}`);
   };
 
   return (

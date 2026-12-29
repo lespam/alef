@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ttsApi, type ExportFormat } from "@/lib/api";
+import { OFFLINE } from "@/lib/platform";
 import { usePreferences, type ReadingMode, type ReadingUnit } from "@/lib/stores/preferences";
 import { useReader } from "@/lib/stores/reader";
 import { useTts } from "@/lib/stores/tts";
@@ -307,14 +308,16 @@ export function PlayerBar() {
         >
           Voice & mode
         </button>
-        <button
-          type="button"
-          aria-expanded={panel === "export"}
-          onClick={() => setPanel(panel === "export" ? "none" : "export")}
-          className="rounded-full px-3 py-1.5 text-sm text-ink-muted hover:bg-panel hover:text-ink aria-expanded:bg-panel aria-expanded:text-ink"
-        >
-          Export
-        </button>
+        {!OFFLINE && (
+          <button
+            type="button"
+            aria-expanded={panel === "export"}
+            onClick={() => setPanel(panel === "export" ? "none" : "export")}
+            className="rounded-full px-3 py-1.5 text-sm text-ink-muted hover:bg-panel hover:text-ink aria-expanded:bg-panel aria-expanded:text-ink"
+          >
+            Export
+          </button>
+        )}
       </div>
     </div>
   );

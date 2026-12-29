@@ -15,6 +15,7 @@ import { WritingHelpPanel } from "@/components/writing/WritingHelpPanel";
 import { writingApi, type MindMap } from "@/lib/api";
 import { LANGUAGES } from "@/lib/languages";
 import { usePreferences } from "@/lib/stores/preferences";
+import { OFFLINE } from "@/lib/platform";
 import { useLocked } from "@/lib/stores/profile";
 
 type View = "map" | "outline" | "draft";
@@ -49,10 +50,12 @@ function WritingSettings() {
         <input type="checkbox" checked={p.wordPrediction} onChange={(e) => p.set("wordPrediction", e.target.checked)} />
         Show word prediction
       </label>
-      <label className="flex items-center gap-2">
-        <input type="checkbox" checked={p.predictionCloud} onChange={(e) => p.set("predictionCloud", e.target.checked)} />
-        Smarter predictions with Gemini (cloud)
-      </label>
+      {!OFFLINE && (
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={p.predictionCloud} onChange={(e) => p.set("predictionCloud", e.target.checked)} />
+          Smarter predictions with Gemini (cloud)
+        </label>
+      )}
     </div>
   );
 }

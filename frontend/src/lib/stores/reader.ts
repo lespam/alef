@@ -3,6 +3,7 @@
 import { create } from "zustand";
 
 import { api, type BBox, type DocumentDetail, type PageInfo, type PageLayout, type ZoneBehavior } from "@/lib/api";
+import { OFFLINE } from "@/lib/platform";
 
 export type ViewMode = "page" | "reflow";
 export type EditorTool = "select" | "draw" | "split";
@@ -82,7 +83,10 @@ export const useReader = create<ReaderState>()((set, get) => {
       set({ doc: null, pages: [], layouts: {}, selected: [], error: null });
       try {
         const [doc, pages] = await Promise.all([api.document(documentId), api.pages(documentId)]);
-        set({ doc, pages, viewMode: doc.has_pdf ? "page" : "reflow" });
+        // A page that fits on a phone is too small to read: start in Reflow there.
+        const phone = OFFLINE && window.innerWidth < 768;
+        set({ doc, pages, viewMode: doc.has_pdf && !phone ? "page" : "reflow" });
+        if (phone && pages[0]) get().setZoom((window.innerWidth - 88) / pages[0].width);
       } catch (err) {
         set({ error: err instanceof Error ? err.message : String(err) });
       }

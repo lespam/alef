@@ -11,6 +11,7 @@
  */
 
 import { ttsApi, type Synthesis, type Zone } from "@/lib/api";
+import { createPlayer, type SpeechPlayer } from "@/lib/platform";
 import type { WordRange } from "@/lib/stores/annotations";
 import { usePreferences } from "@/lib/stores/preferences";
 import { useReader } from "@/lib/stores/reader";
@@ -39,7 +40,7 @@ function pitchFactor(semitones: number) {
 }
 
 class ReadAloudController {
-  private audio: HTMLAudioElement | null = null;
+  private audio: SpeechPlayer | null = null;
   private queue: Item[] = [];
   /** Original-audio time at which the current ranged item stops. */
   private rangeEnd = Infinity;
@@ -55,15 +56,17 @@ class ReadAloudController {
   private resumeTimer = 0;
   private generation = 0;
 
-  private el(): HTMLAudioElement {
+  private el(): SpeechPlayer {
     if (!this.audio) {
-      const a = new Audio();
+      const a = createPlayer();
       a.preload = "auto";
       a.preservesPitch = true;
       a.addEventListener("ended", () => void this.onEnded());
       a.addEventListener("error", () => {
         if (a.src) useTts.setState({ status: "paused", error: "Audio could not be played." });
       });
+      // Speech engines report the end of each spoken chunk instead of a running clock.
+      a.addEventListener("chunkend", () => this.update());
       this.audio = a;
     }
     return this.audio;
@@ -174,6 +177,12 @@ class ReadAloudController {
     const { ttsPitch } = this.prefs();
     const a = this.el();
     a.src = `${synth.audio_url}${ttsPitch ? `?pitch=${ttsPitch}` : ""}`;
+    a.stopAfter = (i) => {
+      const { readingMode, readingUnit } = this.prefs();
+      if (i >= this.lastIndex(item)) return true;
+      if (readingMode === "continuous") return false;
+      return boundaryAfter(readingMode === "word_by_word" ? "word" : readingUnit, zone, i, this.queue[idx + 1]?.zone);
+    };
     this.applyRate();
     if (wordId) {
       const t = synth.timings.find((x) => x.word_id === wordId);

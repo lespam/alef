@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, type DocumentSummary } from "@/lib/api";
+import { OFFLINE } from "@/lib/platform";
 import { languageName } from "@/lib/languages";
 
-const ACCEPT = ".pdf,.epub,.docx,.md,.markdown,.txt,.html,.htm,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.gif,.webp";
+const ACCEPT = `.pdf,.epub,.docx,.md,.markdown,.txt,.html,.htm${OFFLINE ? "" : ",.png,.jpg,.jpeg,.tif,.tiff,.bmp,.gif,.webp"}`;
 const STATUS_LABEL: Record<DocumentSummary["status"], string> = {
   pending: "Queued",
   processing: "Processing…",
@@ -26,7 +27,11 @@ export function LibraryView() {
     try {
       setDocs(await api.documents());
     } catch (e) {
-      setError(`Can't reach the LuminaRead backend. Start it with "make dev-backend". (${String(e)})`);
+      setError(
+        OFFLINE
+          ? `Can't open the library on this device. (${String(e)})`
+          : `Can't reach the LuminaRead backend. Start it with "make dev-backend". (${String(e)})`,
+      );
     }
   }, []);
 
@@ -81,7 +86,7 @@ export function LibraryView() {
         }`}
       >
         <p className="text-base font-medium">Drop documents here to import</p>
-        <p className="text-sm text-ink-muted">PDF, EPUB, Word, Markdown, text, web pages and scanned images</p>
+        <p className="text-sm text-ink-muted">PDF, EPUB, Word, Markdown, text{OFFLINE ? " and web pages. They stay on this device." : ", web pages and scanned images"}</p>
         <button
           type="button"
           onClick={() => inputRef.current?.click()}

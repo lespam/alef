@@ -7,6 +7,7 @@ import { annotationsApi, type Annotation, type AnnotationType, type StudyOutline
 import { annotationLabel, indexWords, useAnnotations, wordRanges } from "@/lib/stores/annotations";
 import { goToPlace } from "@/lib/readingPosition";
 import { usePlace } from "@/lib/stores/place";
+import { OFFLINE } from "@/lib/platform";
 import { useLocked } from "@/lib/stores/profile";
 import { useReader } from "@/lib/stores/reader";
 import { readAloud } from "@/lib/tts/controller";
@@ -218,7 +219,7 @@ export function NotesPanel() {
           <button type="button" disabled={busy || !items.length} onClick={() => void buildOutline()} className={`${btn} border border-line hover:bg-elevated disabled:opacity-50`}>
             Extract study outline
           </button>
-          {doc?.has_pdf && (
+          {doc?.has_pdf && !OFFLINE && (
             <button
               type="button"
               disabled={pdfBusy || exportLocked}

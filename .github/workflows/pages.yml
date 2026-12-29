@@ -3,15 +3,17 @@ name: Offline app
 
 on:
   push:
-    branches: [main, claude/project-thread-ts49qj]
-    paths: ["frontend/**", ".github/workflows/pages.yml"]
+    branches: [main]
+    paths: &app ["frontend/**", ".github/workflows/pages.yml"]
+  pull_request:
+    paths: *app
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
 
 jobs:
   build:
@@ -34,8 +36,10 @@ jobs:
         with:
           path: frontend/offline/dist
 
+  # The github-pages environment only accepts main; pull requests are built and tested.
   deploy:
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       pages: write

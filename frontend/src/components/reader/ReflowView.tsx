@@ -4,7 +4,7 @@ import { Fragment, memo, useEffect, useMemo, useRef, type CSSProperties } from "
 
 import { BionicText } from "@/components/BionicText";
 import type { Annotation, Zone } from "@/lib/api";
-import { indexWords, useAnnotations } from "@/lib/stores/annotations";
+import { indexWords, openMarksAt, useAnnotations } from "@/lib/stores/annotations";
 import { usePreferences } from "@/lib/stores/preferences";
 import { useReader } from "@/lib/stores/reader";
 import { useTts } from "@/lib/stores/tts";
@@ -109,9 +109,10 @@ const ZoneWords = memo(function ZoneWords({ zone, bionic }: { zone: Zone; bionic
               ref={active ? activeRef : undefined}
               data-word-id={w.id}
               data-sel-end={w.id === selEnd ? "" : undefined}
-              onClick={() => {
+              onClick={(e) => {
                 if (window.getSelection()?.isCollapsed === false) return; // finishing a drag-select
-                void readAloud.start(zone.id, w.id);
+                if (openMarksAt(zone.id, w.id, e.clientX, e.clientY)) return;
+                if (usePreferences.getState().clickToRead) void readAloud.start(zone.id, w.id);
               }}
               style={style}
               className={`cursor-text ${m?.highlight && !active ? "" : "rounded-[0.25em]"} ${

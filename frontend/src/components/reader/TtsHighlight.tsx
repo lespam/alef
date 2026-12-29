@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, type PointerEvent } from "react";
 
 import { bboxOf, type BBox, type PageLayout, type Word } from "@/lib/api";
-import { pageWords, useAnnotations } from "@/lib/stores/annotations";
+import { openMarksAt, pageWords, useAnnotations } from "@/lib/stores/annotations";
+import { usePreferences } from "@/lib/stores/preferences";
 import { useTts } from "@/lib/stores/tts";
 import { readAloud } from "@/lib/tts/controller";
 
@@ -43,7 +44,8 @@ export function lineRects(words: { word: Word; zoneId: string }[]): BBox[] {
 
 /**
  * Interaction + dual-color TTS highlight over a PDF page, in PDF point space.
- * - Click a word: read aloud from there.  - Drag across words: select them (annotation pill).
+ * - Click a word: read aloud from there (preference "click to read"); click a marked word:
+ *   mark menu (edit, recolor, read, delete).  - Drag across words: select them (annotation pill).
  * - With a placement tool active (sticky, text box, voice): click drops the note.
  * `mix-blend-mode: multiply` keeps the page ink readable under the colors.
  */
@@ -128,13 +130,14 @@ export function TtsHighlight({ layout }: { layout: PageLayout }) {
     d.moved = true;
     select(d.start, d.end);
   };
-  const onPointerUp = () => {
+  const onPointerUp = (e: PointerEvent<SVGSVGElement>) => {
     const d = drag.current;
     drag.current = null;
     if (!d) return;
     if (!d.moved) {
       const { zone, word } = ordered[d.start];
-      void readAloud.start(zone.id, word.id);
+      if (openMarksAt(zone.id, word.id, e.clientX, e.clientY)) return;
+      if (usePreferences.getState().clickToRead) void readAloud.start(zone.id, word.id);
     }
   };
 

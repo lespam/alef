@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 
 import { annotationsApi, type Annotation, type AnnotationType, type StudyOutline } from "@/lib/api";
 import { annotationLabel, indexWords, useAnnotations, wordRanges } from "@/lib/stores/annotations";
+import { useLocked } from "@/lib/stores/profile";
 import { useReader } from "@/lib/stores/reader";
 import { readAloud } from "@/lib/tts/controller";
 import { NOTE_COLORS } from "@/lib/theme";
@@ -43,8 +44,9 @@ function reveal(a: Annotation) {
   window.setTimeout(() => useAnnotations.getState().openEditor(a.id), reduce ? 0 : 350);
 }
 
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" }));
+function download(name: string, data: string | Blob) {
+  const blob = typeof data === "string" ? new Blob([data], { type: "text/markdown;charset=utf-8" }) : data;
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
@@ -66,6 +68,8 @@ export function NotesPanel() {
   const [outline, setOutline] = useState<StudyOutline | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const exportLocked = useLocked("connectors");
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   // Reading order: page, then position of the first word (or the note's y).
   const sorted = useMemo(() => {
@@ -95,6 +99,21 @@ export function NotesPanel() {
 
   const toggleColor = (key: string) =>
     setColors((cs) => (cs.includes(key) ? cs.filter((c) => c !== key) : [...cs, key]));
+
+  const downloadPdf = async () => {
+    if (!documentId) return;
+    setPdfBusy(true);
+    setMsg("");
+    try {
+      const { blob, filename, count } = await annotationsApi.annotatedPdf(documentId);
+      download(filename, blob);
+      setMsg(`Saved ${filename} with ${count} PDF annotation${count === 1 ? "" : "s"}.`);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setPdfBusy(false);
+    }
+  };
 
   const buildOutline = async () => {
     if (!documentId) return;
@@ -175,6 +194,17 @@ export function NotesPanel() {
           <button type="button" disabled={busy || !items.length} onClick={() => void buildOutline()} className={`${btn} border border-line hover:bg-elevated disabled:opacity-50`}>
             Extract study outline
           </button>
+          {doc?.has_pdf && (
+            <button
+              type="button"
+              disabled={pdfBusy || exportLocked}
+              title={exportLocked ? "Export is locked by the active profile" : "Download the PDF with your highlights and notes on it"}
+              onClick={() => void downloadPdf()}
+              className={`${btn} border border-line hover:bg-elevated disabled:opacity-50`}
+            >
+              {pdfBusy ? "Preparing PDF…" : "Download PDF with notes"}
+            </button>
+          )}
         </div>
         {msg && <p role="alert">{msg}</p>}
         {outline && (

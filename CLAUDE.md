@@ -30,18 +30,33 @@ backend/      Python 3.11+, FastAPI, async SQLAlchemy, SQLite (+FTS5)
       ingest.py         store upload → convert to PDF → layout → persist → FTS
       zones.py          Zone Editor ops (draw, resize/move, merge, split, reorder, delete)
       search_index.py   zone_fts maintenance + safe FTS5 search
+      pdf_export.py     annotated PDF export: marks/notes → PyMuPDF annotations on a copy
       annotations.py    body models per type, anchor resolution (word_ids → rects + quoted
                         text), bubble grading, study-outline extraction
       study.py          Cornell rows from annotations, Markdown export; vocabulary export
-      reference.py      dictionary: Pyphen syllables, eng-to-ipa IPA, WordNet (wn, own
-                        thread) + optional Gemini (simple definition, translation, emoji)
+      reference.py      dictionary: Pyphen syllables, IPA (Wiktionary → CMU → espeak-ng),
+                        WordNet (wn, own thread), Wiktionary es/fr + optional Gemini
+      wiktionary.py     offline es/fr dictionaries from kaikki.org extracts → SQLite
+      writing.py        mind-map templates, graph → outline, outline → draft scaffold
+      prediction.py     word prediction (own bigrams + topic words + wordfreq) and
+                        spell-check (pyspellchecker + repeated words)
+      citations.py      CSL-JSON → APA 7 / MLA 9 / BibTeX, DOI lookup (doi.org, Crossref)
+      stt.py            dictation: faster-whisper (local, `stt` extra) → Gemini audio
       gemini_text.py    Gemini structured JSON (Interactions API, response_format schema)
       calculator.py     safe arithmetic parser (no eval) + spoken wording (en/es)
       secrets.py        API keys: env → OS keyring → data/secrets.json (0600); never in DB
       tts/              base (engine protocol), kokoro_engine, gemini_engine (Interactions
                         API), timing (token↔word alignment / estimation), audio (WAV, pitch,
                         ffmpeg MP3/M4B + chapters), service (registry, cache, export)
-  scripts/init_db.py, scripts/reference_data.py (WordNet download)
+      ai/               providers (native httpx adapters: Ollama, Gemini, Anthropic, OpenAI;
+                        chat + embeddings), routing (per-task route + local→cloud fallback),
+                        rag (FTS5 + vector hybrid retrieval, RRF, indexing, prompts)
+      vault.py          pure Markdown/Canvas renderer of study material (Obsidian flavor),
+                        "keep my notes" marker merge; shared by Obsidian and Drive
+      connectors/       obsidian (vault export + zip), gdrive (OAuth PKCE, sync, import;
+                        plain httpx), opds (OPDS 1.x Atom + 2.0 JSON browse/search/download)
+      profiles.py       exam profiles: FEATURES, scrypt passwords, unlock rate limit, timing
+  scripts/init_db.py, scripts/reference_data.py (WordNet + Wiktionary downloads)
   tests/          pytest; conftest points LUMINA_DATA_DIR at a temp dir
 frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zustand
   src/app/        Routes, layout.tsx (font imports), globals.css (design tokens)
@@ -51,18 +66,34 @@ frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zu
     reader/         Reader, PdfPage (PDF.js canvas), ZoneOverlay (SVG editor), ZonePanel,
                     ReflowView, TtsHighlight (click-to-read + drag-select), FocusStrip,
                     PlayerBar, VoiceSelect, AnnotationLayer (marks SVG + note markers),
-                    SelectionPill, AnnotationEditor (popover per type), NotesPanel
-    settings/       VoiceSettings (Gemini key, engines, default voice)
+                    SelectionPill, AnnotationEditor (popover per type), MarkMenu, NotesPanel
+    settings/       VoiceSettings (Gemini key, engines, default voice), AISettings
+                    (providers, Claude/OpenAI keys, cloud fallback, task routes, indexing),
+                    ConnectorSettings (#connections: Obsidian vault, Google Drive),
+                    ProfileSettings (#profiles: create / start exam profiles)
+    sketch/         SketchLibrary (/sketch), SketchBoard (/sketch/[id]), ExcalidrawCanvas
+                    (next/dynamic, ssr off; autosave on element version change)
+    ProfileBanner   active exam profile: name, locks, countdown, leave with password
+    catalogs/       FindBooks (/catalogs: OPDS catalogs + Google Drive import)
+    ai/             CopilotPanel (reader "Ask AI" tab), AnswerText (safe mini-Markdown +
+                    clickable [n] citations)
     study/          StudyPanel (reader tab), CornellEditor (/study/cornell/[id]),
                     StudyLibrary (/study "Extracted Notes"), VocabCard
                     + reader/WordLookup (dictionary popover), TalkingCalculator (top bar)
+    writing/        WritingLibrary (/write), WritingStudio (/write/[id]?view=map|outline|
+                    draft), MindMapCanvas (React Flow), OutlineEditor, DraftEditor,
+                    SpellCheckPanel, CitationsPanel
   src/lib/        theme.ts (tokens mirror), api.ts (typed client), pdf.ts (lazy PDF.js),
                   stores/ (preferences = persisted prefs incl. TTS, reader = document/zone
                   state, tts = live playback, annotations = notes + word selection +
                   placement tool + dictionary request, study = Cornell + vocab of the open
-                  document), tts/ (controller.ts, units.ts, speak.ts = one-off speech)
+                  document, writing = editor bridge for side panels, copilot = AI chat,
+                  inspector = open a drawer tab programmatically, profile = active exam
+                  profile + useLocked(feature)), tts/ (controller.ts, units.ts,
+                  speak.ts = one-off speech), writing/dictation.ts
 extension/    Manifest V3 companion ("Read & Clip the Web"), plain ES modules, no build step
 Makefile      Single entry point for dev commands
+docker-compose.yml  backend + frontend (+ `--profile ollama`); data in volume `lumina-data`
 ```
 
 The three packages are **decoupled**: they only talk over HTTP (`/api/*`).
@@ -74,8 +105,9 @@ Never import across packages. Shared contracts are documented here and mirrored 
 | Task | Command |
 |---|---|
 | Install everything | `make install` |
-| Install ML extras (Docling, Kokoro, LiteLLM, Google) | `make install-backend EXTRAS=all` |
-| Offline English dictionary (Open English WordNet, once) | `make reference-data` |
+| Install ML extras (Docling, Kokoro, Whisper, keyring, dictionaries) | `make install-backend EXTRAS=all` |
+| Offline dictionaries, once (WordNet + Spanish Wiktionary; `LANGS="es fr"` adds French, ~600 MB) | `make reference-data` |
+| Local dictation (faster-whisper) | `make install-backend EXTRAS=stt` (`LUMINA_WHISPER_MODEL`, default `base`) |
 | Create DB + FTS5 + seed | `make init-db` |
 | Run API (:8000) and web (:3000) | `make dev` |
 | Backend tests | `make test` (`cd backend && uv run pytest -q`) |
@@ -83,6 +115,8 @@ Never import across packages. Shared contracts are documented here and mirrored 
 | Frontend type check | `make typecheck` |
 | Frontend build | `make build` |
 | Everything CI runs | `make check` |
+| Containers | `docker compose up --build` → http://localhost:3000 (`--profile ollama` adds local AI; `LUMINA_EXTRAS`, `OBSIDIAN_VAULT` env) |
+| Windows host: phone access, safe Docker start, daily backup | `LUMINA_BIND=0.0.0.0` in `.env` publishes :3000 on the LAN; `scripts/windows/install-protection.ps1` registers a logon task (clears Docker's stale `engine.sock` via WSL, then starts Docker Desktop) and a 9 PM backup to `%USERPROFILE%\LuminaRead-backups` (14 kept) |
 | Extension | `chrome://extensions` → Developer mode → Load unpacked → `extension/` |
 
 The Next.js dev server rewrites `/api/*` to `LUMINA_API_URL` (default
@@ -94,7 +128,7 @@ The Next.js dev server rewrites `/api/*` to `LUMINA_API_URL` (default
    writing) must work offline. Cloud AI and Drive are opt-in enhancements.
 2. **SQLite is the source of truth.** Obsidian and Drive are sync targets; they never
    own state. Track every push/pull in `sync_records` so sync is idempotent.
-3. **Heavy deps are optional extras** (`ingest`, `tts`, `ai`, `connectors`, `reference` in
+3. **Heavy deps are optional extras** (`ingest`, `tts`, `ai`, `secrets`, `reference`, `stt` in
    `pyproject.toml`). Import them lazily inside the service that uses them and return
    a clear 503 if the extra is missing. Core API must start with core deps only.
 4. **Coordinates:** all bounding boxes are PDF page space (points, origin top-left,
@@ -159,6 +193,7 @@ The Next.js dev server rewrites `/api/*` to `LUMINA_API_URL` (default
 | `mind_maps` | Writing Studio | `title`, `template`, `nodes`/`edges` (React Flow JSON), `outline` JSON tree, `draft_markdown`, `topic_words` |
 | `citations` | APA/MLA/BibTeX source | `document_id`, `csl` (CSL-JSON), `bibtex_key` |
 | `accommodation_profiles` | Exam/focus locks | `name`, `password_hash` (hashlib.scrypt), `locked_features` JSON, `time_limit_minutes`, `is_active`, `activated_at`, `reader_prefs` |
+| `sketch_boards` | Excalidraw boards | `title`, `document_id` (SET NULL), `scene` JSON `{elements, appState, files}` |
 | `ai_routes` | Per-task model routing | `task` PK, `provider` (ollama/gemini/anthropic/openai), `model`, `params` |
 | `zone_embeddings` | RAG vectors | `zone_id` PK, `model`, `dim`, `vector` (float32 bytes), `text_sha256` |
 | `sync_records` | Connector bookkeeping | `connector` (obsidian/google_drive), `entity_type`, `entity_id`, `remote_id`, `remote_path`, `content_sha256`, `remote_modified_at`, `synced_at` |
@@ -231,6 +266,14 @@ voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in au
 - Study outline groups by palette order (uncolored kinds are skipped) and sorts by page,
   zone `order_index`, word `order_index`.
 - UI: drag across words on a PDF page (or select text in Reflow) → selection pill.
+  A plain click on a marked word (highlight / circle / strike) opens `MarkMenu` beside the
+  click (recolor, add/edit note → editor opens at `editorAt`, read aloud, read from here,
+  delete); on an unmarked word it reads aloud only if the `clickToRead` preference is on
+  (default on; toggle in the player's options).
+- Annotated PDF: Notes panel "Download PDF with notes" → `GET /documents/{id}/annotated.pdf`.
+  Highlight/strike/underline/circle/free-text/text (sticky, footnote `[n]`, question, voice
+  transcript) annotations; mark notes (`body.note`) go in the annotation content. The stored
+  original is never modified.
   Keyboard: Alt+S selects the sentence being read and focuses the pill; arrows move in
   the pill; Esc clears. Sticky / text box / voice: top-bar tool, then click the page.
 - TTS "read selection" and "read highlights aloud" use ranged queue items
@@ -247,9 +290,17 @@ voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in au
   right=1`, vowel-less fragments merged back); IPA = eng-to-ipa (English only); definitions +
   synonyms = WordNet `oewn:2024` in `data/wordnet` (`make reference-data`). `wn` holds one
   SQLite connection per thread, so every call goes through `reference.run_wn` (one dedicated
-  thread). Gemini (key + `cloud=true`) adds a context-aware simple definition, translation,
-  an emoji picture, and definitions when WordNet has none (e.g. Spanish). Cloud failures
-  become `notice`, never errors. Translation has no offline engine yet.
+  thread, also used by the download script). Gemini (key + `cloud=true`) adds a context-aware
+  simple definition, translation, an emoji picture, and definitions when nothing offline has
+  them. Cloud failures become `notice`, never errors.
+- **Spanish / French** (`services/wiktionary.py`): kaikki.org Wiktionary extracts streamed once
+  into `data/dictionaries/{es,fr}.sqlite` (entries for es/en/fr words, ≤ 8 senses, 1 short
+  example, IPA, synonyms, translations to es/en/fr). Offline translation = the word's own
+  translation table, else the target edition's short gloss (es edition: "house" → "casa").
+- **IPA** (`phonetic` + `phonetic_source`): Wiktionary IPA if the word is in an installed
+  edition, else CMU (eng-to-ipa) for English, else espeak-ng through `espeakng-loader` +
+  `phonemizer` (any espeak language). espeak puts stress marks before the vowel; they are
+  moved to the syllable onset (`_stress_to_onset`: "efˈimeɾo" → "eˈfimeɾo").
 - **Vocabulary**: entries are looked up on create (`definition` = simple definition, else the
   first WordNet sense). `from-annotations` adds every highlight of a color (default
   `vocabulary`), deduped by lowercase term per document. Export md / csv (Anki-friendly).
@@ -259,6 +310,99 @@ voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in au
 - One-off speech (dictionary, calculator, Cornell) uses `lib/tts/speak.ts` →
   `/api/tts/speak` with the reader's voice/speed/pitch.
 - Selecting one word on a PDF page: a short drag inside the word, or double-click.
+
+### Writing Studio (Step 4c)
+- **Mind map** = React Flow JSON in `mind_maps.nodes/edges`; node `type: "idea"`, `data =
+  {label, shape (rounded|pill|rectangle|circle|diamond|note), color (blue|green|orange|pink|
+  purple|yellow → note-* tokens), notes, collapsed}`. An idea has one parent (a new link
+  into a node replaces the old one). Selection/drag/measured fields are stripped before save.
+- **Templates** (`writing.TEMPLATES`, en/es labels): blank, essay, research, compare,
+  cause_effect, narrative; laid out top-down by leaf count.
+- **Outline** (`POST /mindmaps/{id}/outline`, replaces it): parent = edge source, roots =
+  nodes without a parent, siblings sorted by y (40 px bands) then x; cycles can't loop;
+  every node once. Outline items `{id, node_id, text, notes, children}`; numbering I./A./1./a.
+- **Draft**: Markdown in `draft_markdown`. "Start from my outline" inserts `scaffold`
+  (headings to level 3, notes as `>` prompts, deeper items as bullets). Autosave 800 ms.
+- **Word prediction** (`POST /writing/predict`): bigrams from the map's draft + current text
+  (score 10+), topic words from node labels/notes ≥ 4 letters (8), own words (6), `wordfreq`
+  top 50k for the language (5). Sentence-start/partial capitals kept. `cloud=true` puts up
+  to 3 Gemini words first. UI: chips with speaker buttons, Alt+1…6.
+- **Speak as you type**: off | word (on space/punctuation) | sentence (on . ! ? …) | both,
+  through `speak.ts` in the writing language (`preferences.writingLanguage`).
+- **Dictation**: browser SpeechRecognition (live, interim text) when present, else
+  MediaRecorder → `POST /stt/transcribe` (faster-whisper on ffmpeg-decoded 16 kHz audio, else
+  Gemini audio input). Voice notes: `POST /annotations/{id}/transcribe` fills `body.transcript`.
+- **Talking spell-check** (`POST /writing/spellcheck`): pyspellchecker (en, es, fr, pt, de, it…)
+  + repeated words; skips acronyms/inner capitals and `ignore`; suggestions by frequency.
+  Panel: say it, spell it letter by letter, hear / spell / apply each suggestion.
+- **Citations**: CSL-JSON in `citations.csl`; formats computed on read (`formatted.apa|mla|
+  bibtex|apa_in_text|mla_in_text`), Markdown italics. Sources: DOI (doi.org content
+  negotiation, Crossref transform fallback; Crossref types normalized), a library document,
+  or by hand. "Insert References / Works Cited" uses sources cited in the draft, else all.
+
+### AI copilot (Step 5a)
+- **Tasks** (`routing.TASKS`): rag_chat, summarize, socratic_tutor, draft_assist, quiz_generation,
+  figure_explain, embeddings. Each has an `ai_routes` row (default: Ollama). If the routed
+  provider is unavailable and `settings["ai"].cloud_fallback` (default true) is on, the first
+  cloud provider with a key is used (Gemini → Anthropic → OpenAI) and `note` says so. With
+  fallback off, a down local provider is a 503: documents never leave the machine.
+- **No LiteLLM / LangGraph.** Native httpx adapters keep the core deps small, support Gemini's
+  Interactions API directly, and the flow is a fixed retrieve → generate (no agent graph).
+- **Embeddings**: 768-d float32 in `zone_embeddings` (Ollama nomic-embed-text, Gemini
+  gemini-embedding-2 with `outputDimensionality`, OpenAI text-embedding-3-small). Index keyed by
+  `text_sha256` + model; stale rows re-embedded in batches of 100. `ask` auto-indexes a document
+  with no vectors. IGNORE zones are never indexed or retrieved.
+- **Retrieval**: FTS5 bm25 (terms OR'd, stopwords dropped) + brute-force cosine (numpy), fused
+  with reciprocal rank fusion (k = 60), top 8. If embeddings fail, FTS alone runs (`notice`).
+- **Answers** must cite sources as `[n]` with page numbers; the API returns only the cited
+  sources. No hits → a fixed "I couldn't find that" answer without calling a model. Language
+  (`aiLanguage`) and level (simple/standard/advanced) are user prefs.
+
+### Connectors (Step 5b)
+- **Vault renderer** (`services/vault.py`) is shared: `render_all` returns `VaultFile`s under
+  `LuminaRead/`: `Documents/<title>.md` (annotations by page: `==highlight==` + `#lumina/<color>`
+  tag, `**circle**`, `~~strike~~`, footnotes `[^n]`, callouts for sticky / text box / bubble quiz
+  (answer in a folded `[!success]-`) / voice note with `![[audio]]` from `Attachments/`),
+  `Cornell notes/`, `Vocabulary/<doc>.md`, `Mind maps/<title>.md` (outline + draft) and
+  `<title> (map).canvas` (JSON Canvas; note colors → canvas presets), optional `Originals/`.
+  YAML front matter has `luminaread_type` + `luminaread_id`. Names are sanitized and made unique.
+- **Keep my notes**: every note ends with `vault.MARKER`. LuminaRead owns the text above it;
+  text below it is merged back on every export. `sync_records.content_sha256` = hash of the
+  managed part, so: unchanged → skipped; managed part edited outside → conflict (skipped unless
+  `overwrite`); renamed title → file moved if unedited.
+- **Obsidian**: vault path in `settings["obsidian"]` (or `LUMINA_OBSIDIAN_VAULT_PATH`), must be an
+  absolute existing folder; writes are confined to it. `export.zip` gives the same files without
+  bookkeeping (works when the app runs elsewhere, e.g. the cloud).
+- **Google Drive**: OAuth "Desktop app" client JSON pasted in Settings → client id in
+  `settings["gdrive"]`, client secret + refresh token in `secrets.py`. PKCE + state, redirect
+  `{origin}/api/connectors/gdrive/callback` → back to `/settings?drive=…#connections`. Scope
+  `drive.file`; `drive.readonly` only if the person allows importing their own files. Sync uses
+  resumable uploads into `My Drive/LuminaRead/...` (folder ids are `sync_records` with
+  `entity_type="folder"`); a file whose Drive `modifiedTime` is newer than the recorded one is
+  downloaded and merged/conflicted like Obsidian; a trashed root folder resets the records.
+  Import: PDF/EPUB/DOCX/TXT/MD/HTML/images, Google Docs exported as .docx; `entity_type="import"`.
+- **OPDS**: feeds in `settings["opds"].feeds`, optional basic-auth password as secret
+  `opds_password_<feed id>` (sent only to that feed's host). Atom and OPDS 2 JSON parsed with the
+  stdlib; consecutive entries for the same book are merged; acquisitions sorted importable first
+  (EPUB, PDF, …; Gutenberg "no images"/"older" variants last). Search: OpenSearch description,
+  else `opds.KNOWN_SEARCH` (Gutenberg's description link is broken). Import ≤ 200 MB → normal
+  ingestion with catalog title/author and `source_uri` = download link.
+- Bookshare is not included: its API needs a partner key and agreement.
+- No Google client libraries: Drive is plain httpx so tests use `httpx.MockTransport`.
+
+### Exam profiles and sketches (Step 5c)
+- **Features** (`profiles.FEATURES`): ai_chat, dictionary, translation, word_prediction,
+  spell_check, calculator, tts, dictation, connectors. Gating = `app/api/locks.py`:
+  `require("<feature>")` as a route (or router) dependency → 403 naming the profile.
+  Translation is dropped from lookups (dictionary stays) when only it is locked.
+  `no_active_profile` freezes profile CRUD, API keys, TTS and AI settings while one is active.
+- One active profile at a time. Activation needs no password; leaving needs it (scrypt,
+  `hmac.compare_digest`; 5 wrong tries → 30 s lockout, in memory). `time_limit_minutes` only
+  drives the countdown (`ends_at`, `time_up`); locks stay until someone leaves the profile.
+- `reader_prefs` (captured from the current preferences when created) are applied to
+  `usePreferences` when the profile starts. The UI hides locked tools via `useLocked`.
+- **Sketches**: scene cleaned on save (deleted elements and volatile appState dropped), ≤ 20 MB.
+  Exports: PNG / SVG / `.excalidraw` client-side; Obsidian/Drive get `Sketches/<title>.excalidraw`.
 
 ### Migrations
 Step 1 uses `Base.metadata.create_all` (`make init-db`, also run on API startup).
@@ -296,11 +440,41 @@ Implemented:
 - `GET /api/documents/{id}/annotations?page=&type=`, `POST /api/annotations`,
   `PATCH|DELETE /api/annotations/{id}`, `POST|GET /api/annotations/{id}/audio`,
   `POST /api/annotations/{id}/check` {response}, `GET /api/documents/{id}/study-outline?color=`,
+  `GET /api/documents/{id}/annotated.pdf` (PDF copy with real PDF annotations; `X-Annotation-Count`;
+  locked by the `connectors` exam lock),
   `PATCH /api/highlight-colors/{key}` {label?, color?}
 
-Planned (by step): OPDS/Bookshare feed import (Step 5 with connectors);
-mind maps, citations, word prediction (Step 4c); `/api/ai/*`,
-`/api/connectors/obsidian|gdrive/*`, `/api/profiles/*` (Step 5).
+- `GET /api/mindmaps/templates?language=`, `GET|POST /api/mindmaps`, `GET|PATCH|DELETE
+  /api/mindmaps/{id}`, `POST /api/mindmaps/{id}/outline`, `GET /api/mindmaps/{id}/scaffold`,
+  `GET /api/mindmaps/{id}/export?part=all|outline|draft` (Markdown)
+- `POST /api/writing/predict` {text, language, mind_map_id?, limit, cloud},
+  `POST /api/writing/spellcheck` {text, language, ignore}
+- `GET /api/stt/status`, `POST /api/stt/transcribe` (multipart file, language, cloud),
+  `POST /api/annotations/{id}/transcribe`
+- `GET|POST /api/citations`, `POST /api/citations/doi` {doi}, `POST /api/citations/from-document`
+  {document_id}, `POST /api/citations/bibliography` {ids, style apa|mla|bibtex},
+  `GET|PATCH|DELETE /api/citations/{id}`
+
+- `GET /api/ai/status?document_id=` (providers, routes, settings, index status),
+  `PUT /api/ai/routes/{task}` {provider, model, params}, `PUT /api/ai/settings` {cloud_fallback},
+  `POST /api/ai/index` {document_id?}, `POST /api/ai/ask` {question, document_id?, history,
+  language, level}, `POST /api/ai/summarize` {document_id+page_index | text},
+  `POST /api/ai/explain` {text, context?} → `{answer, citations[], provider, model, note}`.
+  No provider → 503; provider error → 502.
+
+- `GET|PUT /api/connectors/obsidian` {vault_path}, `POST /api/connectors/obsidian/export`
+  {options, overwrite} → {written, unchanged, conflicts, moved}, `GET /api/connectors/obsidian/export.zip`
+- `GET|DELETE /api/connectors/gdrive` (status / disconnect), `PUT|DELETE /api/connectors/gdrive/client`
+  {client_json}, `POST /api/connectors/gdrive/authorize` {origin, allow_import} → {url},
+  `GET /api/connectors/gdrive/callback`, `POST /api/connectors/gdrive/sync` {options, overwrite},
+  `GET /api/connectors/gdrive/files?q=&page_token=`, `POST /api/connectors/gdrive/import` {file_id}
+- `GET|POST /api/opds/feeds`, `DELETE /api/opds/feeds/{id}`, `GET /api/opds/suggested`,
+  `GET /api/opds/browse?url=`, `GET /api/opds/search?url=&q=`, `POST /api/opds/import`
+  {href, title, authors, language, entry_id} → 202 + document
+
+- `GET|POST /api/profiles`, `PATCH|DELETE /api/profiles/{id}`, `GET /api/profiles/active`,
+  `POST /api/profiles/{id}/activate`, `POST /api/profiles/deactivate` {password}
+- `GET|POST /api/sketches`, `GET|PATCH|DELETE /api/sketches/{id}`
 
 ## 6. Design system
 
@@ -334,16 +508,19 @@ Live controls (ranges in `TYPE_RANGES`): size 14–40px, line height 1.2–2.2×
 tracking −0.02–0.2em, word spacing 0–0.6em, measure 40–100ch, Bionic toggle.
 Reading surfaces must use the `.reading-surface` class so these apply.
 
-Layout: collapsible left rail (Library, Bookmarks, Extracted Notes, Mind Maps,
-Writing Studio) → top bar → main canvas → toggleable right Inspector drawer.
+Layout: collapsible left rail (Library, Bookmarks, Find Books, Extracted Notes, Mind Maps,
+Writing Studio, Sketches, Settings) → exam banner → top bar → main canvas → toggleable right Inspector drawer.
 
 ## 7. Build plan & status
 
 - [x] **Step 1** Scaffold, `CLAUDE.md`, DB schema + FTS5, theme tokens, fonts, shell, extension skeleton
 - [x] **Step 2** Docling + PyMuPDF ingestion, page images, word boxes, zones; PDF.js + SVG overlay reader; Zone Editor
 - [x] **Step 3** Kokoro TTS + word timestamps, `/api/tts/*`, 60fps dual-color sync, Magnified Focus Strip, MP3 export; Gemini voices + key settings
-- [ ] **Step 4** split in three blocks:
+- [x] **Step 4** split in three blocks:
   - [x] **4a** 8 annotation kinds, 6 semantic highlighters + 2 circles, bubble quizzes, voice notes, Notes panel, study-outline extraction, read highlights / selection aloud
   - [x] **4b** Cornell notes, Vocabulary Builder, dictionary (offline + Gemini translation), Talking Calculator
-  - [ ] **4c** React Flow mind map → outline → split-screen draft, word prediction, citations
-- [ ] **Step 5** LiteLLM/LangGraph routing, RAG, Obsidian exporter, Google Drive OAuth sync, accommodation locks, `docker-compose.yml`
+  - [x] **4c** React Flow mind map → outline → split-screen draft, word prediction, speak-as-you-type, dictation, talking spell-check, APA/MLA/BibTeX citations; Spanish/French offline dictionaries and multilingual IPA
+- [x] **Step 5** split in three blocks:
+  - [x] **5a** AI routing (local-first, cloud fallback), hybrid RAG with page citations, Ask AI panel, summarize / explain with AI, AI settings
+  - [x] **5b** Obsidian exporter (+ canvas, zip), Google Drive OAuth backup + import, OPDS catalogs (Bookshare not included)
+  - [x] **5c** accommodation / exam locks (server-side), Excalidraw sketch boards, `docker-compose.yml`

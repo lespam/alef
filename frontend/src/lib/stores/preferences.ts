@@ -29,6 +29,8 @@ export interface ReaderPreferences {
   readingMode: ReadingMode;
   readingUnit: ReadingUnit;
   focusStrip: boolean;
+  /** Clicking a word starts reading aloud from it. */
+  clickToRead: boolean;
   /** Language code to translate looked-up words into; "" = no translation. */
   translateTo: string;
   /** Allow the cloud dictionary (Gemini) when a key is configured. */
@@ -37,6 +39,19 @@ export interface ReaderPreferences {
   calcLanguage: "en" | "es";
   /** Speak each calculator key as it is pressed. */
   calcSpeakKeys: boolean;
+  /** Writing Studio: language of the draft (prediction, spell-check, dictation). */
+  writingLanguage: string;
+  /** Writing Studio: echo typing aloud — off, each word, or each sentence. */
+  speakAsYouType: "off" | "word" | "sentence" | "both";
+  /** Writing Studio: show the word-prediction bar. */
+  wordPrediction: boolean;
+  /** Writing Studio: let Gemini add context-aware predictions (needs a key). */
+  predictionCloud: boolean;
+  /** Writing Studio: citation style for in-text citations and the reference list. */
+  citationStyle: "apa" | "mla";
+  /** AI copilot: answer language and reading level. */
+  aiLanguage: string;
+  aiLevel: "simple" | "standard" | "detailed";
 }
 
 interface PreferencesStore extends ReaderPreferences {
@@ -62,10 +77,18 @@ export const DEFAULT_PREFERENCES: ReaderPreferences = {
   readingMode: "continuous",
   readingUnit: "sentence",
   focusStrip: false,
+  clickToRead: true,
   translateTo: "",
   dictionaryCloud: true,
   calcLanguage: "en",
   calcSpeakKeys: true,
+  writingLanguage: "en",
+  speakAsYouType: "off",
+  wordPrediction: true,
+  predictionCloud: false,
+  citationStyle: "apa",
+  aiLanguage: "en",
+  aiLevel: "standard",
 };
 
 export const usePreferences = create<PreferencesStore>()(

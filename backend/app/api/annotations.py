@@ -1,8 +1,12 @@
+import asyncio
+import re
+
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy import select
 
 from app.api.deps import Session
+from app.api.locks import require
 from app.api.schemas import (
     AnnotationIn,
     AnnotationOut,
@@ -14,8 +18,9 @@ from app.api.schemas import (
     StudyOutline,
 )
 from app.config import get_settings
-from app.models import Annotation, AnnotationType, Document, HighlightColor
+from app.models import Annotation, AnnotationType, Document, HighlightColor, Page
 from app.services import annotations as svc
+from app.services import ingest, pdf_export
 
 router = APIRouter(tags=["annotations"])
 
@@ -190,3 +195,67 @@ async def update_color(key: str, body: HighlightColorPatch, session: Session) ->
         c.color = body.color.upper()
     await session.commit()
     return c
+
+
+@router.post(
+    "/annotations/{annotation_id}/transcribe",
+    response_model=AnnotationOut,
+    dependencies=[require("dictation")],
+)
+async def transcribe_voice_note(
+    annotation_id: str, session: Session, language: str = "", cloud: bool = True
+) -> AnnotationOut:
+    """Transcribe a voice note (local Whisper, else Gemini) into ``body.transcript``."""
+    import asyncio
+
+    from app.services import stt
+
+    a = await _get(session, annotation_id)
+    path = get_settings().data_dir / a.audio_path if a.audio_path else None
+    if path is None or not path.exists():
+        raise HTTPException(status_code=404, detail="No recording")
+    mime = (a.body or {}).get("mime") or "audio/webm"
+    try:
+        res = await asyncio.to_thread(
+            stt.transcribe, path.read_bytes(), mime, language or None, cloud
+        )
+    except stt.SttUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    a.body = {**(a.body or {}), "transcript": res["text"]}
+    await session.commit()
+    await session.refresh(a)
+    return _out(a)
+
+
+@router.get(
+    "/documents/{document_id}/annotated.pdf",
+    dependencies=[require("connectors")],
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+async def annotated_pdf(document_id: str, session: Session) -> Response:
+    """The document's PDF with every mark as a real PDF annotation (original untouched)."""
+    doc = await session.get(Document, document_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    render = (doc.meta or {}).get("render_pdf")
+    if not render:
+        raise HTTPException(status_code=404, detail="This document has no paginated rendition")
+    pages = list(await session.scalars(select(Page).where(Page.document_id == document_id)))
+    items = list(
+        await session.scalars(select(Annotation).where(Annotation.document_id == document_id))
+    )
+    palette = list(await session.scalars(select(HighlightColor)))
+    data = ingest.absolute(render).read_bytes()
+    out, count = await asyncio.to_thread(pdf_export.render, data, pages, items, palette, doc.title)
+    stem = re.sub(r'[\\/:*?"<>|]+', " ", doc.title or "document").strip() or "document"
+    ascii_name = stem.encode("ascii", "ignore").decode() or "document"
+    return Response(
+        out,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{ascii_name} (annotated).pdf"',
+            "X-Annotation-Count": str(count),
+        },
+    )

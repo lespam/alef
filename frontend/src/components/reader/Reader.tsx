@@ -12,15 +12,18 @@ import { StudyPanel } from "@/components/study/StudyPanel";
 import { useAnnotations, type PlaceTool } from "@/lib/stores/annotations";
 import { useStudy } from "@/lib/stores/study";
 import { usePreferences } from "@/lib/stores/preferences";
+import { useLocked } from "@/lib/stores/profile";
 import { useReader } from "@/lib/stores/reader";
 import { readAloud } from "@/lib/tts/controller";
 
 import { AnnotationEditor } from "./AnnotationEditor";
 import { FocusStrip } from "./FocusStrip";
+import { CopilotPanel } from "@/components/ai/CopilotPanel";
 import { NotesPanel } from "./NotesPanel";
 import { PdfPage } from "./PdfPage";
 import { PlayerBar } from "./PlayerBar";
 import { ReflowView } from "./ReflowView";
+import { MarkMenu } from "./MarkMenu";
 import { SelectionPill } from "./SelectionPill";
 import { WordLookup } from "./WordLookup";
 import { ZonePanel } from "./ZonePanel";
@@ -65,6 +68,7 @@ const PLACE_TOOLS: { id: PlaceTool; label: string; d: string }[] = [
 
 export function Reader({ documentId }: { documentId: string }) {
   const r = useReader();
+  const aiLocked = useLocked("ai_chat");
   const setPref = usePreferences((s) => s.set);
   const focusStrip = usePreferences((s) => s.focusStrip);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -209,6 +213,7 @@ export function Reader({ documentId }: { documentId: string }) {
           ? [{ id: "zones", label: "Zones", content: <ZonePanel /> }]
           : [
               { id: "notes", label: "Notes", content: <NotesPanel /> },
+              ...(aiLocked ? [] : [{ id: "ai", label: "Ask AI", content: <CopilotPanel /> }]),
               { id: "study", label: "Study", content: <StudyPanel /> },
             ]
       }
@@ -258,6 +263,7 @@ export function Reader({ documentId }: { documentId: string }) {
         <>
           <SelectionPill />
           <AnnotationEditor />
+          <MarkMenu />
           <WordLookup />
         </>
       )}

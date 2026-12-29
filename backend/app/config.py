@@ -20,8 +20,10 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = None
     openai_api_key: str | None = None
 
+    # faster-whisper model for dictation (tiny, base, small, medium, large-v3).
+    whisper_model: str = "base"
+
     obsidian_vault_path: Path | None = None
-    google_oauth_client_file: Path | None = None
 
     @property
     def documents_dir(self) -> Path:

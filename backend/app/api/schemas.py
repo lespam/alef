@@ -1,7 +1,7 @@
 """Pydantic response models shared by API routers."""
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -309,6 +309,7 @@ class LookupOut(BaseModel):
     language: str
     syllables: list[str]
     phonetic: str | None
+    phonetic_source: str | None = None
     simple_definition: str | None
     definitions: list[Definition]
     synonyms: list[str]
@@ -322,6 +323,8 @@ class LookupOut(BaseModel):
 class ReferenceStatus(BaseModel):
     syllables: bool
     phonetic: bool
+    phonetic_languages: str = ""
+    dictionaries: dict[str, bool] = Field(default_factory=dict)
     wordnet: bool
     wordnet_reason: str | None
     cloud: bool
@@ -420,3 +423,425 @@ class VocabOut(BaseModel):
     page_index: int | None
     created_at: datetime
     updated_at: datetime
+
+
+# ------------------------------------------------------------ writing studio (4c)
+
+
+class OutlineItem(BaseModel):
+    id: str = ""
+    node_id: str | None = None
+    text: str = Field(default="", max_length=2000)
+    notes: str = Field(default="", max_length=5000)
+    children: list["OutlineItem"] = Field(default_factory=list)
+
+
+class TemplateOut(BaseModel):
+    key: str
+    label: str
+
+
+class MindMapIn(BaseModel):
+    title: str | None = Field(default=None, max_length=512)
+    template: str = "blank"
+    language: str = "en"
+
+
+class MindMapPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=512)
+    nodes: list[dict] | None = Field(default=None, max_length=2000)
+    edges: list[dict] | None = Field(default=None, max_length=4000)
+    outline: list[OutlineItem] | None = None
+    draft_markdown: str | None = Field(default=None, max_length=2_000_000)
+    topic_words: list[str] | None = Field(default=None, max_length=500)
+
+
+class MindMapSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+    template: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class MindMapOut(MindMapSummary):
+    nodes: list[dict]
+    edges: list[dict]
+    outline: list[OutlineItem]
+    draft_markdown: str
+    topic_words: list[str]
+
+
+class ScaffoldOut(BaseModel):
+    markdown: str
+
+
+class PredictIn(BaseModel):
+    text: str = Field(default="", max_length=20000)
+    language: str = "en"
+    mind_map_id: str | None = None
+    limit: int = Field(default=6, ge=1, le=12)
+    cloud: bool = False
+
+
+class Prediction(BaseModel):
+    word: str
+    source: str
+
+
+class PredictOut(BaseModel):
+    predictions: list[Prediction]
+    offline_dictionary: bool
+    notice: str | None = None
+
+
+class SpellIn(BaseModel):
+    text: str = Field(max_length=200_000)
+    language: str = "en"
+    ignore: list[str] = Field(default_factory=list, max_length=2000)
+
+
+class SpellIssue(BaseModel):
+    start: int
+    end: int
+    word: str
+    kind: Literal["spelling", "repeated"]
+    suggestions: list[str]
+
+
+class SpellOut(BaseModel):
+    available: bool
+    issues: list[SpellIssue]
+
+
+class SttStatus(BaseModel):
+    local: bool
+    model: str
+    cloud: bool
+
+
+class SttOut(BaseModel):
+    text: str
+    engine: str
+
+
+class CitationIn(BaseModel):
+    csl: dict
+    document_id: str | None = None
+
+
+class CitationPatch(BaseModel):
+    csl: dict | None = None
+    bibtex_key: str | None = Field(default=None, max_length=128)
+
+
+class DoiIn(BaseModel):
+    doi: str = Field(min_length=4, max_length=300)
+
+
+class FromDocumentIn(BaseModel):
+    document_id: str
+
+
+class CitationFormats(BaseModel):
+    apa: str
+    mla: str
+    bibtex: str
+    apa_in_text: str
+    mla_in_text: str
+
+
+class CitationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    document_id: str | None
+    csl: dict
+    bibtex_key: str | None
+    formatted: CitationFormats | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class BibliographyIn(BaseModel):
+    ids: list[str] = Field(default_factory=list, max_length=1000)
+    style: Literal["apa", "mla", "bibtex"] = "apa"
+
+
+class BibliographyOut(BaseModel):
+    style: str
+    text: str
+
+
+# ------------------------------------------------------------------ AI copilot (5a)
+
+
+class AIRouteIn(BaseModel):
+    provider: Literal["ollama", "gemini", "anthropic", "openai"]
+    model: str = Field(min_length=1, max_length=128)
+
+
+class AISettingsIn(BaseModel):
+    cloud_fallback: bool | None = None
+
+
+class AIIndexIn(BaseModel):
+    document_id: str | None = None
+
+
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=8000)
+
+
+Level = Literal["simple", "standard", "detailed"]
+
+
+class AskIn(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
+    document_id: str | None = None
+    history: list[ChatTurn] = Field(default_factory=list, max_length=12)
+    language: str = "en"
+    level: Level = "standard"
+
+
+class SummarizeIn(BaseModel):
+    document_id: str | None = None
+    page_index: int | None = None
+    text: str | None = Field(default=None, max_length=40000)
+    language: str = "en"
+    level: Level = "standard"
+
+
+class ExplainIn(BaseModel):
+    text: str = Field(min_length=1, max_length=6000)
+    context: str = Field(default="", max_length=3000)
+    language: str = "en"
+    level: Level = "simple"
+
+
+class Citation_(BaseModel):
+    n: int
+    zone_id: str
+    document_id: str
+    title: str
+    page_index: int
+    snippet: str
+    cited: bool
+
+
+class AIAnswer(BaseModel):
+    answer: str
+    citations: list[Citation_] = Field(default_factory=list)
+    provider: str
+    model: str
+    local: bool
+    note: str | None = None
+    notice: str | None = None
+
+
+# --------------------------------------------------------------- connectors (Step 5b)
+
+
+class ExportOptionsIn(BaseModel):
+    documents: bool = True
+    cornell: bool = True
+    vocabulary: bool = True
+    mindmaps: bool = True
+    audio: bool = True
+    originals: bool = False
+    sketches: bool = True
+
+
+class ObsidianConfigIn(BaseModel):
+    vault_path: str = Field(min_length=1, max_length=1024)
+
+
+class ObsidianExportIn(BaseModel):
+    options: ExportOptionsIn = Field(default_factory=ExportOptionsIn)
+    overwrite: bool = False
+
+
+class ObsidianStatus(BaseModel):
+    vault_path: str | None
+    vault_ok: bool
+    problem: str | None = None
+    last_export: dict[str, Any] | None = None
+
+
+class ObsidianExportOut(BaseModel):
+    written: list[str]
+    unchanged: int
+    conflicts: list[str]
+    moved: list[str]
+
+
+class DriveClientIn(BaseModel):
+    client_json: str = Field(min_length=10, max_length=20000)
+
+
+class DriveAuthorizeIn(BaseModel):
+    origin: str = Field(min_length=8, max_length=300)
+    allow_import: bool = False
+
+
+class DriveStatus(BaseModel):
+    client_configured: bool
+    client_id_hint: str | None
+    connected: bool
+    account: str | None = None
+    can_import: bool
+    last_sync: dict[str, Any] | None = None
+
+
+class DriveSyncIn(BaseModel):
+    options: ExportOptionsIn = Field(default_factory=ExportOptionsIn)
+    overwrite: bool = False
+
+
+class DriveSyncOut(BaseModel):
+    uploaded: list[str]
+    unchanged: int
+    conflicts: list[str]
+    merged: list[str]
+
+
+class DriveFile(BaseModel):
+    id: str
+    name: str
+    mimeType: str  # noqa: N815 - Drive field name
+    size: str | None = None
+    modifiedTime: str | None = None  # noqa: N815
+
+
+class DriveFileList(BaseModel):
+    files: list[DriveFile]
+    next_page_token: str | None = None
+
+
+class DriveImportIn(BaseModel):
+    file_id: str = Field(min_length=1, max_length=256)
+    language: str = "en"
+
+
+class OPDSFeedIn(BaseModel):
+    url: str = Field(min_length=8, max_length=2048)
+    title: str | None = Field(default=None, max_length=200)
+    username: str | None = Field(default=None, max_length=200)
+    password: str | None = Field(default=None, max_length=512)
+
+
+class OPDSFeedOut(BaseModel):
+    id: str
+    url: str
+    title: str
+    username: str | None = None
+    has_password: bool = False
+
+
+class OPDSAcquisition(BaseModel):
+    href: str
+    type: str
+    title: str | None = None
+    size: int | None = None
+    importable: bool
+    open_access: bool
+
+
+class OPDSEntry(BaseModel):
+    id: str
+    title: str
+    kind: Literal["navigation", "publication"]
+    href: str | None = None
+    authors: list[str] = Field(default_factory=list)
+    summary: str | None = None
+    language: str | None = None
+    image: str | None = None
+    acquisitions: list[OPDSAcquisition] = Field(default_factory=list)
+
+
+class OPDSFeedPage(BaseModel):
+    url: str
+    title: str
+    entries: list[OPDSEntry]
+    next: str | None = None
+    previous: str | None = None
+    up: str | None = None
+    start: str | None = None
+    search: str | None = None
+    search_is_description: bool = False
+
+
+class OPDSImportIn(BaseModel):
+    href: str = Field(min_length=8, max_length=4096)
+    title: str | None = Field(default=None, max_length=512)
+    authors: list[str] = Field(default_factory=list)
+    language: str | None = Field(default=None, max_length=16)
+    entry_id: str | None = Field(default=None, max_length=1024)
+
+
+# --------------------------------------------------- profiles and sketches (Step 5c)
+
+
+class ProfileIn(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=4, max_length=256)
+    locked_features: list[str] = Field(default_factory=list)
+    time_limit_minutes: int | None = Field(default=None, ge=1, le=600)
+    reader_prefs: dict[str, Any] = Field(default_factory=dict)
+
+
+class ProfilePatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    password: str | None = Field(default=None, min_length=4, max_length=256)
+    locked_features: list[str] | None = None
+    time_limit_minutes: int | None = Field(default=None, ge=0, le=600)  # 0 = no limit
+    reader_prefs: dict[str, Any] | None = None
+
+
+class ProfileOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    name: str
+    locked_features: list[str]
+    time_limit_minutes: int | None
+    reader_prefs: dict[str, Any]
+    is_active: bool
+
+
+class UnlockIn(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+
+
+class ActiveProfile(BaseModel):
+    profile: ProfileOut | None
+    locked: list[str]
+    ends_at: str | None = None
+    remaining_s: int | None = None
+    time_up: bool = False
+    features: dict[str, str]
+
+
+class SketchIn(BaseModel):
+    title: str = Field(default="Untitled sketch", min_length=1, max_length=512)
+    document_id: str | None = None
+    scene: dict[str, Any] = Field(default_factory=dict)
+
+
+class SketchPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=512)
+    scene: dict[str, Any] | None = None
+
+
+class SketchSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    title: str
+    document_id: str | None
+    updated_at: datetime
+
+
+class SketchOut(SketchSummary):
+    scene: dict[str, Any]

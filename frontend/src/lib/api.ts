@@ -339,6 +339,17 @@ export interface NewAnnotation {
 
 export const annotationsApi = {
   list: (documentId: string) => request<Annotation[]>(`/documents/${documentId}/annotations`),
+  /** The document's PDF with every mark as a real PDF annotation (the original is untouched). */
+  annotatedPdf: async (documentId: string): Promise<{ blob: Blob; filename: string; count: number }> => {
+    const res = await fetch(`/api/documents/${documentId}/annotated.pdf`);
+    if (!res.ok) {
+      const detail = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new ApiError(res.status, detail.detail ?? res.statusText);
+    }
+    const cd = res.headers.get("content-disposition") ?? "";
+    const filename = /filename="([^"]+)"/.exec(cd)?.[1] ?? "annotated.pdf";
+    return { blob: await res.blob(), filename, count: Number(res.headers.get("x-annotation-count") ?? 0) };
+  },
   create: (a: NewAnnotation) => request<Annotation>("/annotations", json("POST", a)),
   update: (id: string, patch: Partial<Pick<Annotation, "color_key" | "body" | "tags">> & { anchor?: Partial<Anchor> }) =>
     request<Annotation>(`/annotations/${id}`, json("PATCH", patch)),
@@ -374,6 +385,8 @@ export interface LookupResult {
   language: string;
   syllables: string[];
   phonetic: string | null;
+  /** wiktionary | cmudict | espeak-ng */
+  phonetic_source?: string | null;
   simple_definition: string | null;
   definitions: { pos: string; text: string; examples: string[] }[];
   synonyms: string[];
@@ -387,6 +400,8 @@ export interface LookupResult {
 export interface ReferenceStatus {
   syllables: boolean;
   phonetic: boolean;
+  phonetic_languages?: string;
+  dictionaries?: Record<string, boolean>;
   wordnet: boolean;
   wordnet_reason: string | null;
   cloud: boolean;
@@ -477,4 +492,381 @@ export const studyApi = {
   vocabDelete: (id: string) => request<void>(`/vocabulary/${id}`, { method: "DELETE" }),
   vocabExportUrl: (documentId: string | undefined, format: "md" | "csv") =>
     `/api/vocabulary/export${qs({ document_id: documentId, format })}`,
+};
+
+// ------------------------------------------------------------------- writing studio
+
+export type NodeShape = "rounded" | "pill" | "rectangle" | "diamond" | "circle" | "note";
+export type NodeColor = "blue" | "orange" | "green" | "pink" | "purple" | "yellow";
+
+export interface IdeaData {
+  label: string;
+  shape: NodeShape;
+  color: NodeColor;
+  notes: string;
+  collapsed: boolean;
+  [key: string]: unknown;
+}
+
+export interface MapNode {
+  id: string;
+  type?: string;
+  position: { x: number; y: number };
+  data: IdeaData;
+  [key: string]: unknown;
+}
+
+export interface MapEdge {
+  id: string;
+  source: string;
+  target: string;
+  [key: string]: unknown;
+}
+
+export interface OutlineItem {
+  id: string;
+  node_id: string | null;
+  text: string;
+  notes: string;
+  children: OutlineItem[];
+}
+
+export interface MindMapSummary {
+  id: string;
+  title: string;
+  template: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MindMap extends MindMapSummary {
+  nodes: MapNode[];
+  edges: MapEdge[];
+  outline: OutlineItem[];
+  draft_markdown: string;
+  topic_words: string[];
+}
+
+export interface Prediction {
+  word: string;
+  source: "your writing" | "topic" | "dictionary" | "common" | "ai" | string;
+}
+
+export interface SpellIssue {
+  start: number;
+  end: number;
+  word: string;
+  kind: "spelling" | "repeated";
+  suggestions: string[];
+}
+
+export interface CslName {
+  family?: string;
+  given?: string;
+  literal?: string;
+}
+
+export interface Csl {
+  type?: string;
+  title?: string;
+  author?: CslName[];
+  issued?: { "date-parts": number[][] };
+  "container-title"?: string;
+  publisher?: string;
+  volume?: string;
+  issue?: string;
+  page?: string;
+  DOI?: string;
+  URL?: string;
+  edition?: string;
+  [key: string]: unknown;
+}
+
+export interface Citation {
+  id: string;
+  document_id: string | null;
+  csl: Csl;
+  bibtex_key: string | null;
+  formatted: { apa: string; mla: string; bibtex: string; apa_in_text: string; mla_in_text: string };
+  created_at: string;
+  updated_at: string;
+}
+
+export const writingApi = {
+  templates: (language = "en") => request<{ key: string; label: string }[]>(`/mindmaps/templates${qs({ language })}`),
+  list: () => request<MindMapSummary[]>("/mindmaps"),
+  create: (body: { title?: string; template: string; language?: string }) =>
+    request<MindMap>("/mindmaps", json("POST", body)),
+  get: (id: string) => request<MindMap>(`/mindmaps/${id}`),
+  update: (
+    id: string,
+    patch: Partial<Pick<MindMap, "title" | "nodes" | "edges" | "outline" | "draft_markdown" | "topic_words">>,
+  ) => request<MindMap>(`/mindmaps/${id}`, json("PATCH", patch)),
+  remove: (id: string) => request<void>(`/mindmaps/${id}`, { method: "DELETE" }),
+  toOutline: (id: string) => request<MindMap>(`/mindmaps/${id}/outline`, { method: "POST" }),
+  scaffold: (id: string) => request<{ markdown: string }>(`/mindmaps/${id}/scaffold`),
+  exportUrl: (id: string, part: "all" | "outline" | "draft" = "all") => `/api/mindmaps/${id}/export${qs({ part })}`,
+
+  predict: (body: { text: string; language: string; mind_map_id?: string; limit?: number; cloud?: boolean }, signal?: AbortSignal) =>
+    request<{ predictions: Prediction[]; offline_dictionary: boolean; notice: string | null }>("/writing/predict", {
+      ...json("POST", body),
+      signal,
+    }),
+  spellcheck: (body: { text: string; language: string; ignore?: string[] }) =>
+    request<{ available: boolean; issues: SpellIssue[] }>("/writing/spellcheck", json("POST", body)),
+  sttStatus: () => request<{ local: boolean; model: string; cloud: boolean }>("/stt/status"),
+  transcribe: (blob: Blob, language: string) => {
+    const form = new FormData();
+    form.append("file", blob, "dictation.webm");
+    form.append("language", language);
+    return request<{ text: string; engine: string }>("/stt/transcribe", { method: "POST", body: form });
+  },
+};
+
+export const citationsApi = {
+  list: (documentId?: string) => request<Citation[]>(`/citations${qs({ document_id: documentId })}`),
+  create: (csl: Csl, document_id?: string | null) => request<Citation>("/citations", json("POST", { csl, document_id })),
+  fromDoi: (doi: string) => request<Citation>("/citations/doi", json("POST", { doi })),
+  fromDocument: (document_id: string) => request<Citation>("/citations/from-document", json("POST", { document_id })),
+  update: (id: string, patch: { csl?: Csl; bibtex_key?: string }) => request<Citation>(`/citations/${id}`, json("PATCH", patch)),
+  remove: (id: string) => request<void>(`/citations/${id}`, { method: "DELETE" }),
+  bibliography: (ids: string[], style: "apa" | "mla" | "bibtex") =>
+    request<{ style: string; text: string }>("/citations/bibliography", json("POST", { ids, style })),
+};
+
+// ------------------------------------------------------------------- AI copilot
+
+export type AIProviderName = "ollama" | "gemini" | "anthropic" | "openai";
+export type AILevel = "simple" | "standard" | "detailed";
+
+export interface AIRouteStatus {
+  task: string;
+  label: string;
+  provider: AIProviderName;
+  model: string;
+  effective: { provider: AIProviderName; model: string; note: string | null } | null;
+  error: string | null;
+}
+
+export interface AIStatus {
+  providers: Record<AIProviderName, { available: boolean; local: boolean; reason: string | null }>;
+  settings: { cloud_fallback: boolean };
+  routes: AIRouteStatus[];
+  defaults: { chat: Record<string, string>; embeddings: Record<string, string> };
+  index: { zones: number; embedded: number };
+}
+
+export interface AICitation {
+  n: number;
+  zone_id: string;
+  document_id: string;
+  title: string;
+  page_index: number;
+  snippet: string;
+  cited: boolean;
+}
+
+export interface AIAnswer {
+  answer: string;
+  citations: AICitation[];
+  provider: AIProviderName;
+  model: string;
+  local: boolean;
+  note: string | null;
+  notice: string | null;
+}
+
+export const aiApi = {
+  status: (documentId?: string) => request<AIStatus>(`/ai/status${qs({ document_id: documentId })}`),
+  setRoute: (task: string, provider: AIProviderName, model: string) =>
+    request<{ task: string }>(`/ai/routes/${task}`, json("PUT", { provider, model })),
+  setSettings: (s: { cloud_fallback?: boolean }) => request<{ cloud_fallback: boolean }>("/ai/settings", json("PUT", s)),
+  index: (documentId?: string) =>
+    request<{ provider: string; model: string; embedded: number; total: number; note: string | null }>(
+      "/ai/index",
+      json("POST", { document_id: documentId ?? null }),
+    ),
+  ask: (body: {
+    question: string;
+    document_id?: string | null;
+    history?: { role: "user" | "assistant"; content: string }[];
+    language: string;
+    level: AILevel;
+  }) => request<AIAnswer>("/ai/ask", json("POST", body)),
+  summarize: (body: { document_id?: string; page_index?: number | null; text?: string; language: string; level: AILevel }) =>
+    request<AIAnswer>("/ai/summarize", json("POST", body)),
+  explain: (body: { text: string; context?: string; language: string; level: AILevel }) =>
+    request<AIAnswer>("/ai/explain", json("POST", body)),
+};
+
+// ------------------------------------------------------------ connectors (Step 5b)
+
+export interface ExportOptions {
+  documents: boolean;
+  cornell: boolean;
+  vocabulary: boolean;
+  mindmaps: boolean;
+  audio: boolean;
+  originals: boolean;
+}
+
+export interface ObsidianStatus {
+  vault_path: string | null;
+  vault_ok: boolean;
+  problem: string | null;
+  last_export: { at: string; written: number; unchanged: number; conflicts: number } | null;
+}
+
+export interface ObsidianExportResult {
+  written: string[];
+  unchanged: number;
+  conflicts: string[];
+  moved: string[];
+}
+
+export interface DriveStatus {
+  client_configured: boolean;
+  client_id_hint: string | null;
+  connected: boolean;
+  account: string | null;
+  can_import: boolean;
+  last_sync: { at: string; uploaded: number; unchanged: number; conflicts: number } | null;
+}
+
+export interface DriveSyncResult {
+  uploaded: string[];
+  unchanged: number;
+  conflicts: string[];
+  merged: string[];
+}
+
+export interface DriveFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: string | null;
+  modifiedTime: string | null;
+}
+
+export interface OPDSFeedInfo {
+  id: string;
+  url: string;
+  title: string;
+  username: string | null;
+  has_password: boolean;
+}
+
+export interface OPDSAcquisition {
+  href: string;
+  type: string;
+  title: string | null;
+  size: number | null;
+  importable: boolean;
+  open_access: boolean;
+}
+
+export interface OPDSEntry {
+  id: string;
+  title: string;
+  kind: "navigation" | "publication";
+  href: string | null;
+  authors: string[];
+  summary: string | null;
+  language: string | null;
+  image: string | null;
+  acquisitions: OPDSAcquisition[];
+}
+
+export interface OPDSFeedPage {
+  url: string;
+  title: string;
+  entries: OPDSEntry[];
+  next: string | null;
+  previous: string | null;
+  up: string | null;
+  start: string | null;
+  search: string | null;
+  search_is_description: boolean;
+}
+
+export const connectorsApi = {
+  obsidian: () => request<ObsidianStatus>("/connectors/obsidian"),
+  setVault: (vault_path: string) => request<ObsidianStatus>("/connectors/obsidian", json("PUT", { vault_path })),
+  exportObsidian: (options?: Partial<ExportOptions>, overwrite = false) =>
+    request<ObsidianExportResult>("/connectors/obsidian/export", json("POST", { options: options ?? {}, overwrite })),
+  zipUrl: "/api/connectors/obsidian/export.zip",
+
+  drive: () => request<DriveStatus>("/connectors/gdrive"),
+  setDriveClient: (client_json: string) => request<DriveStatus>("/connectors/gdrive/client", json("PUT", { client_json })),
+  forgetDriveClient: () => request<DriveStatus>("/connectors/gdrive/client", { method: "DELETE" }),
+  authorizeDrive: (origin: string, allow_import: boolean) =>
+    request<{ url: string }>("/connectors/gdrive/authorize", json("POST", { origin, allow_import })),
+  disconnectDrive: () => request<DriveStatus>("/connectors/gdrive", { method: "DELETE" }),
+  syncDrive: (options?: Partial<ExportOptions>, overwrite = false) =>
+    request<DriveSyncResult>("/connectors/gdrive/sync", json("POST", { options: options ?? {}, overwrite })),
+  driveFiles: (q = "", pageToken?: string) =>
+    request<{ files: DriveFile[]; next_page_token: string | null }>(`/connectors/gdrive/files${qs({ q, page_token: pageToken })}`),
+  importFromDrive: (file_id: string, language: string) =>
+    request<DocumentDetail>("/connectors/gdrive/import", json("POST", { file_id, language })),
+};
+
+export const opdsApi = {
+  feeds: () => request<OPDSFeedInfo[]>("/opds/feeds"),
+  suggested: () => request<{ title: string; url: string; description: string }[]>("/opds/suggested"),
+  addFeed: (body: { url: string; title?: string; username?: string; password?: string }) =>
+    request<OPDSFeedInfo>("/opds/feeds", json("POST", body)),
+  removeFeed: (id: string) => request<void>(`/opds/feeds/${id}`, { method: "DELETE" }),
+  browse: (url: string) => request<OPDSFeedPage>(`/opds/browse${qs({ url })}`),
+  search: (url: string, q: string) => request<OPDSFeedPage>(`/opds/search${qs({ url, q })}`),
+  importBook: (body: { href: string; title: string; authors: string[]; language: string | null; entry_id: string }) =>
+    request<DocumentDetail>("/opds/import", json("POST", body)),
+};
+
+// --------------------------------------------------- profiles and sketches (Step 5c)
+
+export interface AccommodationProfile {
+  id: string;
+  name: string;
+  locked_features: string[];
+  time_limit_minutes: number | null;
+  reader_prefs: Record<string, unknown>;
+  is_active: boolean;
+}
+
+export interface ActiveProfileState {
+  profile: AccommodationProfile | null;
+  locked: string[];
+  ends_at: string | null;
+  remaining_s: number | null;
+  time_up: boolean;
+  features: Record<string, string>;
+}
+
+export interface SketchSummary {
+  id: string;
+  title: string;
+  document_id: string | null;
+  updated_at: string;
+}
+
+export interface Sketch extends SketchSummary {
+  scene: { elements?: unknown[]; appState?: Record<string, unknown>; files?: Record<string, unknown> };
+}
+
+export const profilesApi = {
+  list: () => request<AccommodationProfile[]>("/profiles"),
+  active: () => request<ActiveProfileState>("/profiles/active"),
+  create: (body: { name: string; password: string; locked_features: string[]; time_limit_minutes: number | null; reader_prefs: Record<string, unknown> }) =>
+    request<AccommodationProfile>("/profiles", json("POST", body)),
+  remove: (id: string) => request<void>(`/profiles/${id}`, { method: "DELETE" }),
+  activate: (id: string) => request<ActiveProfileState>(`/profiles/${id}/activate`, { method: "POST" }),
+  deactivate: (password: string) => request<ActiveProfileState>("/profiles/deactivate", json("POST", { password })),
+};
+
+export const sketchesApi = {
+  list: () => request<SketchSummary[]>("/sketches"),
+  get: (id: string) => request<Sketch>(`/sketches/${id}`),
+  create: (title: string, document_id?: string | null) => request<Sketch>("/sketches", json("POST", { title, document_id: document_id ?? null })),
+  update: (id: string, body: { title?: string; scene?: Sketch["scene"] }) => request<SketchSummary>(`/sketches/${id}`, json("PATCH", body)),
+  remove: (id: string) => request<void>(`/sketches/${id}`, { method: "DELETE" }),
 };

@@ -46,7 +46,8 @@ export function WordLookup() {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const titleId = useId();
-  const lang = doc?.language ?? "en";
+  const [langOverride, setLangOverride] = useState<string | null>(null);
+  const lang = langOverride ?? doc?.language ?? "en";
   const current = term ?? req?.term ?? "";
   const shown = result?.term ?? current;
   const inVocab = vocab.some((v) => v.term.toLowerCase() === shown.toLowerCase());
@@ -135,7 +136,15 @@ export function WordLookup() {
           {r && (
             <p className="text-sm text-ink-muted">
               {r.syllables.length > 1 && <span aria-label={`Syllables: ${r.syllables.join(", ")}`}>{r.syllables.join(" · ")}</span>}
-              {r.phonetic && <span className="ml-2 whitespace-nowrap font-mono">/{r.phonetic}/</span>}
+              {r.phonetic && (
+                <span
+                  className="ml-2 whitespace-nowrap font-mono"
+                  title={`IPA pronunciation (${r.phonetic_source ?? "dictionary"})`}
+                  aria-label={`Pronunciation, IPA: ${r.phonetic}`}
+                >
+                  /{r.phonetic}/
+                </span>
+              )}
             </p>
           )}
         </div>
@@ -197,6 +206,23 @@ export function WordLookup() {
               </div>
             </div>
           )}
+          <div className="flex items-center gap-2">
+            <label className="text-xs text-ink-muted" htmlFor={`${titleId}-wordlang`}>
+              Word language
+            </label>
+            <select
+              id={`${titleId}-wordlang`}
+              value={lang}
+              onChange={(e) => setLangOverride(e.target.value)}
+              className="rounded-md border border-line bg-canvas px-2 py-1 text-sm"
+            >
+              {LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="flex items-center gap-2">
             <label className="text-xs text-ink-muted" htmlFor={`${titleId}-lang`}>
               Translate to

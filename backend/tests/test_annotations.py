@@ -260,3 +260,53 @@ def test_palette_is_customizable(client):
     assert res.status_code == 200 and res.json()["color"] == "#F9A8D4"
     assert client.patch("/api/highlight-colors/question", json={"color": "red"}).status_code == 422
     client.patch("/api/highlight-colors/question", json={"label": "Question"})
+
+
+def test_annotated_pdf_export(client, doc):
+    import pymupdf
+
+    doc_id, pages = doc
+    ids = [w["id"] for w in _words(pages, 0, "Alpha", 7)]
+    other = [w["id"] for w in _words(pages, 0, "Beta", 3)]
+    for kw in (
+        {"type": "highlight", "color_key": "main_claim", "anchor": {"word_ids": ids}},
+        {"type": "circle", "color_key": "circle_primary", "anchor": {"word_ids": other[:1]}},
+        {"type": "strike", "anchor": {"word_ids": other}},
+        {
+            "type": "sticky_note",
+            "anchor": {"point": [500, 100]},
+            "body": {"text": "Ask", "color": "pink"},
+        },
+        {
+            "type": "text_box",
+            "anchor": {"rects": [[100, 600, 300, 650]]},
+            "body": {"text": "Answer: 42"},
+        },
+        {"type": "footnote", "anchor": {"word_ids": other[:2]}, "body": {"text": "See ch. 2"}},
+    ):
+        assert _create(client, document_id=doc_id, page_index=0, **kw).status_code == 201
+
+    res = client.get(f"/api/documents/{doc_id}/annotated.pdf")
+    assert res.status_code == 200, res.text
+    assert res.headers["content-type"] == "application/pdf"
+    assert "attachment" in res.headers["content-disposition"]
+    with pymupdf.open(stream=res.content, filetype="pdf") as pdf:
+        kinds = [a.type[1] for a in pdf[0].annots()]
+        assert pdf[1].first_annot is None
+    # highlight, circle (one per line), strike, sticky, text box, footnote underline + marker
+    for kind in ("Highlight", "Circle", "StrikeOut", "Text", "FreeText", "Underline"):
+        assert kind in kinds, kinds
+    assert int(res.headers["x-annotation-count"]) == len(kinds)
+    contents = [
+        a.info["content"] for a in pymupdf.open(stream=res.content, filetype="pdf")[0].annots()
+    ]
+    assert "Ask" in contents and "[1] See ch. 2" in contents
+
+    # the stored original is untouched
+    original = client.get(f"/api/documents/{doc_id}/file").content
+    with pymupdf.open(stream=original, filetype="pdf") as pdf:
+        assert pdf[0].first_annot is None
+
+
+def test_annotated_pdf_needs_a_document(client):
+    assert client.get("/api/documents/nope/annotated.pdf").status_code == 404

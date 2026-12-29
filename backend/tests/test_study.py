@@ -87,7 +87,7 @@ def test_lookup_offline_wordnet(client, wordnet):
         "examples": ["his fluency impressed everyone"],
     }
     assert r["synonyms"] == ["eloquence", "fluidity"]
-    assert r["sources"] == ["pyphen", "cmudict", "wordnet"]
+    assert r["sources"] == ["pyphen", "wordnet", "cmudict"]
     assert r["notice"] is None
     status = client.get("/api/reference/status").json()
     assert status["wordnet"] and status["syllables"]
@@ -96,8 +96,9 @@ def test_lookup_offline_wordnet(client, wordnet):
 def test_lookup_without_definitions_explains_why(client, wordnet):
     r = client.get("/api/reference/lookup", params={"term": "lectura", "language": "es"}).json()
     assert r["syllables"] == ["lec", "tu", "ra"]
-    assert r["definitions"] == [] and r["phonetic"] is None
-    assert "Gemini key" in r["notice"]
+    assert r["definitions"] == []
+    assert r["phonetic"] == "lekˈtuɾa" and r["phonetic_source"] == "espeak-ng"
+    assert 'LANGS="es"' in r["notice"] and "Gemini key" in r["notice"]
 
 
 def test_lookup_cloud_adds_simple_definition_translation_icon(client, wordnet, gemini):

@@ -17,7 +17,14 @@ from typing import Literal
 from app.config import get_settings
 
 SERVICE = "luminaread"
-KNOWN = {"gemini_api_key", "anthropic_api_key", "openai_api_key"}
+KNOWN = {
+    "gemini_api_key",
+    "anthropic_api_key",
+    "openai_api_key",
+    "google_oauth_client_secret",
+    "google_drive_refresh_token",
+}
+PREFIXES = ("opds_password_",)  # one per saved catalog login
 Source = Literal["env", "keyring", "file"]
 
 
@@ -63,7 +70,7 @@ def _write_file(data: dict[str, str]) -> None:
 
 
 def _check(name: str) -> None:
-    if name not in KNOWN:
+    if name not in KNOWN and not (name.startswith(PREFIXES) and name.isidentifier()):
         raise KeyError(f"Unknown secret '{name}'")
 
 

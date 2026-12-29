@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 
 from app.api.deps import Session
+from app.api.locks import require
 from app.api.schemas import ExportIn, SpeakIn, SpeakOut, SynthesizeIn, SynthesizeOut, VoicesOut
 from app.config import get_settings
 from app.models import TTSRender
@@ -30,7 +31,7 @@ async def voices(session: Session) -> dict:
     }
 
 
-@router.post("/synthesize", response_model=SynthesizeOut)
+@router.post("/synthesize", response_model=SynthesizeOut, dependencies=[require("tts")])
 async def synthesize(body: SynthesizeIn, session: Session) -> dict:
     try:
         res = await service.render_zone(session, body.zone_id, body.voice)
@@ -72,7 +73,7 @@ async def render_audio(render_id: str, session: Session, pitch: float = Query(0.
     return _wav_response(path, pitch)
 
 
-@router.post("/speak", response_model=SpeakOut)
+@router.post("/speak", response_model=SpeakOut, dependencies=[require("tts")])
 async def speak(body: SpeakIn, session: Session) -> dict:
     try:
         out = await service.speak_text(session, body.text, body.voice, body.language)
@@ -91,7 +92,7 @@ async def speak_audio(key: str, pitch: float = Query(0.0, ge=-6, le=6)):
     return _wav_response(path, pitch)
 
 
-@router.post("/export")
+@router.post("/export", dependencies=[require("tts")])
 async def export(body: ExportIn, session: Session) -> Response:
     if body.format != "wav" and not audio.ffmpeg_available():
         raise HTTPException(status_code=503, detail="Install ffmpeg to export MP3 or M4B.")

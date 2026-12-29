@@ -1,5 +1,6 @@
 import { InspectorDrawer, type InspectorTab } from "@/components/InspectorDrawer";
 import { LeftRail } from "@/components/LeftRail";
+import { ProfileBanner } from "@/components/ProfileBanner";
 import { ThemeSync } from "@/components/ThemeSync";
 import { TopBar } from "@/components/TopBar";
 
@@ -23,6 +24,7 @@ export function AppShell({
       <ThemeSync />
       <LeftRail />
       <div className="flex min-w-0 flex-1 flex-col">
+        <ProfileBanner />
         <TopBar>{toolbar}</TopBar>
         <main id="main" className="flex-1 overflow-y-auto">
           {children}

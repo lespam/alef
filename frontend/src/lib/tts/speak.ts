@@ -6,9 +6,10 @@
  */
 
 import { ttsApi } from "@/lib/api";
+import { createPlayer, type SpeechPlayer } from "@/lib/platform";
 import { usePreferences } from "@/lib/stores/preferences";
 
-let current: HTMLAudioElement | null = null;
+let current: SpeechPlayer | null = null;
 let token = 0;
 
 export function stopSpeaking() {
@@ -26,7 +27,7 @@ export async function speak(text: string, language = "en"): Promise<void> {
   const { ttsVoice, ttsRate, ttsPitch } = usePreferences.getState();
   const synth = await ttsApi.speak(text_.slice(0, 5000), ttsVoice, language);
   if (mine !== token) return;
-  const a = new Audio(`${synth.audio_url}${ttsPitch ? `?pitch=${ttsPitch}` : ""}`);
+  const a = createPlayer(`${synth.audio_url}${ttsPitch ? `?pitch=${ttsPitch}` : ""}`);
   a.preservesPitch = true;
   a.playbackRate = Math.min(4, Math.max(0.5, ttsRate / Math.pow(2, ttsPitch / 12)));
   current = a;

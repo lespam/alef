@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { annotationsApi, type Annotation, type BubbleBody, type NoteColor, type QuestionType } from "@/lib/api";
+import { mediaUrl } from "@/lib/platform";
 import { annotationLabel, useAnnotations, wordRanges } from "@/lib/stores/annotations";
 import { readAloud } from "@/lib/tts/controller";
 import { NOTE_COLORS } from "@/lib/theme";
@@ -405,6 +406,22 @@ function VoiceEditor({ a, onPatch }: { a: Annotation; onPatch: (p: Patch) => voi
   const [err, setErr] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [transcript, setTranscript] = useState(String(a.body.transcript ?? ""));
+  const [audioSrc, setAudioSrc] = useState<string>();
+  useEffect(() => {
+    if (!a.has_audio) return;
+    let url: string | undefined;
+    let live = true;
+    mediaUrl(annotationsApi.audioUrl(a.id, a.updated_at))
+      .then((u) => {
+        url = u;
+        if (live) setAudioSrc(u);
+      })
+      .catch(() => live && setErr("The recording could not be loaded."));
+    return () => {
+      live = false;
+      if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+    };
+  }, [a.id, a.has_audio, a.updated_at]);
   const rec = useRef<{ mr: MediaRecorder; stream: MediaStream; started: number; timer: number } | null>(null);
   useEffect(() => onPatch({ body: { transcript } }), [transcript]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -455,7 +472,7 @@ function VoiceEditor({ a, onPatch }: { a: Annotation; onPatch: (p: Patch) => voi
   return (
     <>
       {a.has_audio && state === "idle" && (
-        <audio controls src={annotationsApi.audioUrl(a.id, a.updated_at)} className="mb-3 w-full">
+        <audio controls src={audioSrc} className="mb-3 w-full">
           <track kind="captions" />
         </audio>
       )}

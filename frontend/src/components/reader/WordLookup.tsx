@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { studyApi, type LookupResult } from "@/lib/api";
 import { LANGUAGES, languageLabel, TRANSLATE_LANGUAGES } from "@/lib/languages";
+import { OFFLINE } from "@/lib/platform";
 import { useAnnotations } from "@/lib/stores/annotations";
 import { usePreferences } from "@/lib/stores/preferences";
 import { useReader } from "@/lib/stores/reader";
@@ -248,10 +249,12 @@ export function WordLookup() {
             </div>
           )}
           {r.notice && <p className="text-xs text-ink-muted">{r.notice}</p>}
-          <label className="flex items-center gap-2 text-xs text-ink-muted">
-            <input type="checkbox" checked={cloud} onChange={(e) => setPref("dictionaryCloud", e.target.checked)} />
-            Use the cloud dictionary (Gemini) when a key is set
-          </label>
+          {!OFFLINE && (
+            <label className="flex items-center gap-2 text-xs text-ink-muted">
+              <input type="checkbox" checked={cloud} onChange={(e) => setPref("dictionaryCloud", e.target.checked)} />
+              Use the cloud dictionary (Gemini) when a key is set
+            </label>
+          )}
         </div>
       )}
 

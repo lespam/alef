@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en" data-theme="paper" data-overlay="none">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- The only outside address the app can reach is Crossref, when someone looks up a DOI. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' data: blob: https://api.crossref.org; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
+    <title>LuminaRead</title>
+    <meta name="description" content="Read aloud, highlight, take notes and write, without a connection. Your documents stay on your device." />
+    <meta name="theme-color" content="#FAF9F6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111215" media="(prefers-color-scheme: dark)" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  </head>
+  <body class="min-h-screen antialiased">
+    <div id="root"></div>
+    <noscript>LuminaRead needs JavaScript.</noscript>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

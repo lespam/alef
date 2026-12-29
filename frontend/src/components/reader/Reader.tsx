@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Icon } from "@/components/Icon";
 import { api, bookmarksApi } from "@/lib/api";
+import { currentSearch, OFFLINE } from "@/lib/platform";
 import { openPdf } from "@/lib/pdf";
 import { goToPlace, readingPosition } from "@/lib/readingPosition";
 import { StudyPanel } from "@/components/study/StudyPanel";
@@ -126,7 +127,7 @@ export function Reader({ documentId }: { documentId: string }) {
   const ready = r.doc?.id === documentId && r.pages.length > 0;
   useEffect(() => {
     if (!ready) return;
-    const q = new URLSearchParams(window.location.search);
+    const q = new URLSearchParams(currentSearch());
     const page = Number(q.get("page"));
     const bookmark = q.get("bookmark");
     if (bookmark) {
@@ -294,8 +295,10 @@ export function Reader({ documentId }: { documentId: string }) {
       )}
       {needsOcr.length > 0 && r.viewMode === "page" && (
         <p className="mx-auto mt-4 max-w-2xl rounded-lg bg-panel px-4 py-3 text-sm">
-          {needsOcr.length === 1 ? "1 page has" : `${needsOcr.length} pages have`} no text layer. Install the
-          OCR extra (Docling or Tesseract) and reprocess the document to read them aloud.
+          {needsOcr.length === 1 ? "1 page has" : `${needsOcr.length} pages have`} no text layer.{" "}
+          {OFFLINE
+            ? "This version can't read scanned pages aloud. The version on your computer can."
+            : "Install the OCR extra (Docling or Tesseract) and reprocess the document to read them aloud."}
         </p>
       )}
       {r.viewMode === "reflow" ? (

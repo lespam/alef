@@ -102,6 +102,12 @@ frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zu
                   profile + useLocked(feature), place = reading position + bookmarks),
                   readingPosition.ts (where the reader is; go to a place), tts/ (controller.ts, units.ts,
                   speak.ts = one-off speech), writing/dictation.ts
+  offline/        Offline web app (Vite), see §4 "Offline web app"
+    server/         /api answered in the browser: index.ts (routes), db.ts (IndexedDB), ingest,
+                    layout, text, zones, annotations, dictionary, writing, citations, profiles…
+    speech.ts       device voices behind the player interface; pwa.ts + sw.js (offline copy)
+    shims/          next/link, next/navigation, next/dynamic on hash routes; router.ts
+    public/data/    generated dictionaries (committed; `make offline-data`)
 extension/    Manifest V3 companion ("Read & Clip the Web"), plain ES modules, no build step
   src/background.js  only part that calls the backend; menus; relays audio time to the tab
   src/content.js     injected on demand: article finder, read aloud (CSS Custom Highlights),
@@ -129,6 +135,7 @@ Never import across packages. Shared contracts are documented here and mirrored 
 | Backend lint/format | `make lint` / `cd backend && uv run ruff format .` |
 | Frontend type check | `make typecheck` |
 | Frontend build | `make build` |
+| Offline web app: build / test / preview | `make offline` / `make test-offline` / `cd frontend && npm run preview:offline` (:4173) |
 | Everything CI runs | `make check` |
 | Containers | `docker compose up --build` → http://localhost:3000 (`--profile ollama` adds local AI; `LUMINA_EXTRAS`, `OBSIDIAN_VAULT` env) |
 | Windows host: phone access, safe Docker start, daily backup | `LUMINA_BIND=0.0.0.0` in `.env` publishes :3000 on the LAN; `scripts/windows/install-protection.ps1` registers a logon task (clears Docker's stale `engine.sock` via WSL, then starts Docker Desktop) and a 9 PM backup to `%USERPROFILE%\LuminaRead-backups` (14 kept) |
@@ -462,6 +469,24 @@ voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in au
   escaped HTML built from visible text; the server parses it again into clean blocks.
 - The page's DOM is never modified. Text from outside is always set with `textContent`.
 
+### Offline web app (Step 7)
+- Published at https://alef.lesliedickinson.dev by `.github/workflows/pages.yml` (GitHub Pages,
+  source "GitHub Actions"). The site is public and static: only code and dictionaries. Documents,
+  notes and recordings stay in the visitor's IndexedDB. Never put personal data or keys in it.
+- **Same components, other server.** `frontend/src` is shared. `src/lib/platform.ts` holds every
+  difference: `OFFLINE`, `apiFetch` (transport), `createPlayer` (audio), `unavailable(feature)`.
+  A new endpoint used by a shared component needs a route in `offline/server/index.ts`, or the
+  component must hide that control when `OFFLINE`.
+- **Not available there:** AI, document translation, Kokoro/Gemini voices, audio export, OCR,
+  annotated PDF, transcription, Obsidian/Drive/OPDS.
+- **Ids** contain their page (`<doc>.<page>.z<i>`, `<doc>.<page>.w<n>`): one IndexedDB row per page.
+- **Speech time = word index**: timings are `{start_ts: i, end_ts: i + 0.95}`; `DevicePlayer`
+  speaks up to the next pause (`stopAfter`) and reports `chunkend`.
+- Ported logic is checked against the Python code: `python -m scripts.offline_fixtures` writes
+  `offline/test/expected.json`. Regenerate it when those services change.
+- The service worker caches files by content hash; an update waits until the person accepts it.
+- The CSP in `offline/index.html` allows no outside address except Crossref (DOI lookup).
+
 ### Migrations
 Step 1 uses `Base.metadata.create_all` (`make init-db`, also run on API startup).
 Introduce Alembic before the first schema change that must preserve user data.
@@ -600,3 +625,5 @@ Writing Studio, Sketches, Settings) → exam banner → top bar → main canvas 
   scheduled Obsidian export, 98 languages for word translation.
   Left out on purpose: dragging text into Cornell notes (highlights already flow in), scheduled
   Google Drive sync (needs a test with a real OAuth client first), Bookshare (partner key)
+- [x] **Step 7** offline web app (PWA) on GitHub Pages: device voices, IndexedDB, English and Spanish
+  dictionaries, backup file

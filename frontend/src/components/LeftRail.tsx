@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { Icon, type IconName } from "@/components/Icon";
+import { unavailable } from "@/lib/platform";
 import { usePreferences } from "@/lib/stores/preferences";
 
 const ITEMS: { id: string; label: string; icon: IconName; href: string }[] = [
@@ -39,7 +40,7 @@ export function LeftRail() {
           <Icon name="chevron" className={`size-4 transition-transform ${collapsed ? "rotate-180" : ""}`} />
         </button>
       </div>
-      {ITEMS.map((item) => (
+      {ITEMS.filter((item) => item.id !== "catalogs" || !unavailable("connectors")).map((item) => (
         <Link
           key={item.id}
           href={item.href}

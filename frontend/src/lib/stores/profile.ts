@@ -3,6 +3,7 @@
 import { create } from "zustand";
 
 import { profilesApi, type ActiveProfileState } from "@/lib/api";
+import { unavailable } from "@/lib/platform";
 import { usePreferences, type ReaderPreferences } from "@/lib/stores/preferences";
 
 /** The active accommodation profile. The server enforces locks; this only hides tools. */
@@ -30,10 +31,10 @@ export const useProfile = create<ProfileStore>((set, get) => ({
       /* backend offline: keep the last known state */
     }
   },
-  isLocked: (feature) => !!get().state?.locked.includes(feature),
+  isLocked: (feature) => unavailable(feature) || !!get().state?.locked.includes(feature),
 }));
 
-/** Hook form: re-renders when the locks change. */
+/** Hook form: re-renders when the locks change. Also true for tools this build does not have. */
 export function useLocked(feature: string): boolean {
-  return useProfile((s) => !!s.state?.locked.includes(feature));
+  return useProfile((s) => !!s.state?.locked.includes(feature)) || unavailable(feature);
 }

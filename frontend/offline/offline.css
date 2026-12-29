@@ -1,0 +1,45 @@
+@import "../src/app/globals.css";
+@source "../src";
+@source ".";
+
+/* Phones: the side panel covers the page instead of squeezing it. */
+@media (max-width: 767px) {
+  aside[aria-label="Inspector"] {
+    position: fixed;
+    inset: 3rem 0 0 auto;
+    width: min(22rem, 100vw);
+    z-index: 30;
+    box-shadow: 0 0 40px rgb(0 0 0 / 0.25);
+  }
+  /* One row of tools that slides sideways. */
+  header > div:first-child {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  header > div:first-child > * {
+    flex-shrink: 0;
+  }
+  header h1 {
+    max-width: 6rem;
+  }
+  [role="toolbar"][aria-label="Read aloud"] {
+    white-space: nowrap;
+  }
+  [role="toolbar"][aria-label="Read aloud"] .w-24 {
+    display: none;
+  }
+  [role="toolbar"][aria-label="Read aloud"] .w-28 {
+    width: 4rem;
+  }
+  main .px-8 {
+    padding-inline: 1rem;
+  }
+}
+
+/* Installed on a phone: keep clear of the notch and the home bar. */
+body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.h-screen {
+  height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}

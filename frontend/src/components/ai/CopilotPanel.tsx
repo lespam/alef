@@ -7,6 +7,7 @@ import { AnswerText, speakableAnswer } from "@/components/ai/AnswerText";
 import { Icon } from "@/components/Icon";
 import type { AICitation } from "@/lib/api";
 import { languageLabel, TRANSLATE_LANGUAGES } from "@/lib/languages";
+import { goTo } from "@/lib/platform";
 import { useCopilot } from "@/lib/stores/copilot";
 import { usePreferences } from "@/lib/stores/preferences";
 import { useReader } from "@/lib/stores/reader";
@@ -14,7 +15,7 @@ import { speak, stopSpeaking } from "@/lib/tts/speak";
 
 function jumpTo(c: AICitation, currentDoc: string | null) {
   if (c.document_id !== currentDoc) {
-    window.location.href = `/read/${c.document_id}`;
+    goTo(`/read/${c.document_id}`);
     return;
   }
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

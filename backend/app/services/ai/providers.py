@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import base64
 from typing import Any
 
 import httpx
@@ -22,6 +23,7 @@ DEFAULT_CHAT_MODELS = {
     "anthropic": "claude-sonnet-5-5",
     "openai": "gpt-5-mini",
 }
+DEFAULT_LOCAL_VISION = "llava:7b"  # llama3.1 can't see pictures
 DEFAULT_EMBED_MODELS = {
     "ollama": "nomic-embed-text",
     "gemini": "gemini-embedding-2",
@@ -101,13 +103,26 @@ def chat(
     system: str,
     messages: list[dict[str, str]],
     params: dict[str, Any] | None = None,
+    image: bytes | None = None,
 ) -> str:
-    """``messages`` = [{"role": "user"|"assistant", "content": str}]. Returns the reply text."""
+    """``messages`` = [{"role": "user"|"assistant", "content": str}]. Returns the reply text.
+
+    ``image`` is a PNG shown together with the last message (the model must accept pictures).
+    """
     params = params or {}
     temperature = float(params.get("temperature", 0.2))
     max_tokens = int(params.get("max_tokens", 1500))
+    b64 = base64.b64encode(image).decode() if image else None
+
+    def with_image(parts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The messages, the last one turned into ``parts`` + its text."""
+        last = {"type": "text", "text": messages[-1]["content"]}
+        return [*messages[:-1], {"role": messages[-1]["role"], "content": [*parts, last]}]
+
     try:
         if provider == "ollama":
+            if b64:
+                messages = [*messages[:-1], {**messages[-1], "images": [b64]}]  # type: ignore[dict-item]
             with httpx.Client(timeout=300) as c:
                 res = c.post(
                     f"{get_settings().ollama_base_url}/api/chat",
@@ -130,7 +145,13 @@ def chat(
                 f"{'Student' if m['role'] == 'user' else 'Assistant'}: {m['content']}"
                 for m in messages
             )
-            body = {"model": model, "input": f"{system}\n\n{transcript}\n\nAssistant:"}
+            prompt = f"{system}\n\n{transcript}\n\nAssistant:"
+            body: dict[str, Any] = {"model": model, "input": prompt}
+            if b64:
+                body["input"] = [
+                    {"type": "text", "text": prompt},
+                    {"type": "image", "data": b64, "mime_type": "image/png"},
+                ]
             if params.get("thinking"):  # "low": much faster for mechanical work
                 body["generation_config"] = {"thinking_level": params["thinking"]}
             with _client() as c:
@@ -149,6 +170,9 @@ def chat(
                 raise ProviderError(str(exc)) from exc
 
         if provider == "anthropic":
+            if b64:
+                source = {"type": "base64", "media_type": "image/png", "data": b64}
+                messages = with_image([{"type": "image", "source": source}])
             with _client() as c:
                 res = c.post(
                     "https://api.anthropic.com/v1/messages",
@@ -166,6 +190,9 @@ def chat(
             return "".join(b.get("text", "") for b in res.json().get("content", [])).strip()
 
         if provider == "openai":
+            if b64:
+                url = {"url": f"data:image/png;base64,{b64}"}
+                messages = with_image([{"type": "image_url", "image_url": url}])
             with _client() as c:
                 res = c.post(
                     "https://api.openai.com/v1/chat/completions",

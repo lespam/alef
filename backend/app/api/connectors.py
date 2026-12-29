@@ -20,6 +20,7 @@ from app.api.schemas import (
     DriveSyncIn,
     DriveSyncOut,
     ExportOptionsIn,
+    ObsidianAutoIn,
     ObsidianConfigIn,
     ObsidianExportIn,
     ObsidianExportOut,
@@ -52,6 +53,13 @@ async def obsidian_status(session: Session) -> dict:
     except obsidian.VaultError as exc:
         ok, problem = False, str(exc)
     return {**cfg, "vault_ok": ok, "problem": problem}
+
+
+@router.put("/connectors/obsidian/auto", response_model=ObsidianStatus)
+async def obsidian_auto(body: ObsidianAutoIn, session: Session) -> dict:
+    """How often to export on its own (minutes); 0 turns it off."""
+    await obsidian.set_config(session, auto_minutes=body.minutes, auto_error=None)
+    return await obsidian_status(session)
 
 
 @router.put("/connectors/obsidian", response_model=ObsidianStatus)

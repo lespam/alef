@@ -22,22 +22,15 @@ from functools import lru_cache
 from typing import Any
 
 from app.config import get_settings
-from app.services import gemini_text, wiktionary
+from app.services import gemini_text, languages, wiktionary
 
 WORDNET_LEXICON = "oewn:2024"
-_LANG_NAMES = {
-    "en": "English", "es": "Spanish", "fr": "French", "de": "German", "it": "Italian",
-    "pt": "Portuguese", "zh": "Chinese", "ja": "Japanese", "ko": "Korean", "ar": "Arabic",
-    "hi": "Hindi", "ru": "Russian", "nl": "Dutch", "pl": "Polish", "tr": "Turkish",
-    "vi": "Vietnamese", "ht": "Haitian Creole", "tl": "Tagalog",
-}  # fmt: skip
 _POS = {"n": "noun", "v": "verb", "a": "adjective", "s": "adjective", "r": "adverb"}
 _VOWEL = re.compile(r"[aeiouyáéíóúàèìòùâêîôûäëïöüãõåæœøı]", re.IGNORECASE)
 _WORD = re.compile(r"[^\W\d_]+(?:['’-][^\W\d_]+)*")
 
 
-def lang_name(code: str) -> str:
-    return _LANG_NAMES.get(code.split("-")[0].lower(), code)
+lang_name = languages.name
 
 
 def clean_term(term: str) -> str:

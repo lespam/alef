@@ -13,9 +13,10 @@ SQLite stays the source of truth (CLAUDE.md §3.2). Each written file has a
 from __future__ import annotations
 
 import io
+import json
 import zipfile
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.models import Connector, Setting, SyncRecord
-from app.services import vault
+from app.services import profiles, vault
 
 SETTINGS_KEY = "obsidian"
 
@@ -54,7 +55,13 @@ async def get_config(session: AsyncSession) -> dict[str, Any]:
     value = row.value if row and isinstance(row.value, dict) else {}
     env = get_settings().obsidian_vault_path
     path = value.get("vault_path") or (str(env) if env else None)
-    return {"vault_path": path, "last_export": value.get("last_export")}
+    return {
+        "vault_path": path,
+        "last_export": value.get("last_export"),
+        "auto_minutes": int(value.get("auto_minutes") or 0),
+        "auto_error": value.get("auto_error"),
+        "auto_tried_at": value.get("auto_tried_at"),
+    }
 
 
 async def set_config(session: AsyncSession, **values: Any) -> dict[str, Any]:
@@ -144,6 +151,50 @@ async def export(
         },
     )
     return result
+
+
+async def auto_export(session: AsyncSession, now: datetime | None = None) -> ExportResult | None:
+    """Export if the person's schedule says it is time. Never overwrites their own edits.
+
+    Returns None when nothing was due. A failure is kept in ``auto_error`` for Settings to show.
+    """
+    cfg = await get_config(session)
+    if not cfg["auto_minutes"] or not cfg["vault_path"]:
+        return None
+    if "connectors" in profiles.locked(await profiles.active(session)):
+        return None  # an exam profile locks exports
+    now = now or datetime.now(UTC)
+    last = max(
+        filter(None, [cfg["auto_tried_at"], (cfg["last_export"] or {}).get("at")]), default=""
+    )
+    if last and now - datetime.fromisoformat(last) < timedelta(minutes=cfg["auto_minutes"]):
+        return None
+    await set_config(session, auto_tried_at=now.isoformat())
+    try:
+        result = await export(session, check_vault(cfg["vault_path"]))
+    except (VaultError, OSError) as exc:
+        await session.rollback()
+        await set_config(session, auto_error=str(exc))
+        return None
+    if cfg["auto_error"]:
+        await set_config(session, auto_error=None)
+    return result
+
+
+def write_clip(root: Path, title: str, url: str, markdown: str) -> str:
+    """Save a clipped article as its own note. Returns the path inside the vault."""
+    base = f"{vault.ROOT}/Clips/{vault.safe_name(title)}"
+    rel = f"{base}.md"
+    n = 2
+    front = f"---\nluminaread_type: clip\nsource: {json.dumps(url)}\n---\n\n"
+    content = (front + markdown.rstrip() + "\n").encode()
+    while (target := _inside(root, rel)).exists():
+        if target.read_bytes() == content:
+            return rel  # already saved
+        rel, n = f"{base} ({n}).md", n + 1
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(content)
+    return rel
 
 
 async def export_zip(session: AsyncSession, opts: vault.ExportOptions | None = None) -> bytes:

@@ -65,6 +65,8 @@ async def set_ai_settings(session: AsyncSession, **values: Any) -> dict[str, Any
 
 
 def _default_model(provider: str, task: str) -> str | None:
+    if task == "figure_explain" and provider == "ollama":
+        return providers.DEFAULT_LOCAL_VISION
     if task == "embeddings":
         return providers.DEFAULT_EMBED_MODELS.get(provider)
     return providers.DEFAULT_CHAT_MODELS.get(provider)

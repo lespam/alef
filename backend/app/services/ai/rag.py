@@ -19,6 +19,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Document, Page, Zone, ZoneBehavior, ZoneEmbedding
+from app.services import languages
 from app.services.ai import providers, routing
 
 _TERM = re.compile(r"[^\W_]{3,}", re.UNICODE)
@@ -214,11 +215,9 @@ async def index_status(session: AsyncSession, document_id: str | None = None) ->
 
 # ------------------------------------------------------------------ prompts
 
-LANG = {"en": "English", "es": "Spanish", "fr": "French", "pt": "Portuguese"}
 
-
-def _style(language: str, level: str) -> str:
-    lang = LANG.get(language[:2], language)
+def style(language: str, level: str) -> str:
+    lang = languages.name(language)
     level_txt = {
         "simple": "Use very short sentences and everyday words, like for a 10-year-old.",
         "standard": "Use short sentences and plain language.",
@@ -236,7 +235,7 @@ def ask_prompt(hits: list[Hit], language: str, level: str) -> str:
         "differences. Answer the student's question using ONLY the numbered SOURCES. Put the "
         "source number in square brackets after each fact, like [2]. If the sources don't "
         "contain the answer, say so plainly and suggest what to look for. Never invent page "
-        f"numbers or facts. {_style(language, level)}\n\nSOURCES:\n{sources}"
+        f"numbers or facts. {style(language, level)}\n\nSOURCES:\n{sources}"
     )
 
 
@@ -246,7 +245,7 @@ def summarize_prompt(text_: str, language: str, level: str, title: str = "") -> 
         f"Summarize this passage{where} for a student with reading difficulties. Start with "
         "one sentence that gives the main idea, then 3 to 5 bullet points with the key "
         "details, then list up to 5 important words with a short meaning. "
-        f"{_style(language, level)}\n\nPASSAGE:\n{text_[:20000]}"
+        f"{style(language, level)}\n\nPASSAGE:\n{text_[:20000]}"
     )
 
 
@@ -255,7 +254,7 @@ def explain_prompt(text_: str, context: str, language: str, level: str) -> str:
     return (
         "Explain the selected text to a student with reading difficulties. Rewrite it in "
         "simpler words, explain any hard words, give one everyday example, and end with one "
-        f"short question that checks understanding. {_style(language, level)}"
+        f"short question that checks understanding. {style(language, level)}"
         f"\n\nSELECTED TEXT:\n{text_[:6000]}{ctx}"
     )
 

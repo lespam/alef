@@ -145,6 +145,11 @@ class Document(TimestampMixin, Base):
     error: Mapped[str | None] = mapped_column(Text)
     meta: Mapped[dict[str, Any]] = mapped_column(default=dict)
 
+    @property
+    def translated_from(self) -> str | None:
+        """Title of the original when this document is a translation."""
+        return ((self.meta or {}).get("translation") or {}).get("source_title")
+
     pages: Mapped[list[Page]] = relationship(
         back_populates="document", cascade="all, delete-orphan", order_by="Page.page_index"
     )
@@ -214,6 +219,22 @@ class Word(BBoxMixin, Base):
 
 
 # ----------------------------------------------------------------- translation
+
+
+class Bookmark(TimestampMixin, Base):
+    """A saved place. ``zone_id`` is a hint: if that zone is gone, ``page_index`` + ``y`` remain."""
+
+    __tablename__ = "bookmarks"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    document_id: Mapped[str] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    page_index: Mapped[int] = mapped_column(Integer)
+    zone_id: Mapped[str | None] = mapped_column(String(36))
+    y: Mapped[float | None] = mapped_column(Float)  # 0–1, share of the page height
+    label: Mapped[str] = mapped_column(String(200), default="")
+    snippet: Mapped[str] = mapped_column(String(300), default="")
 
 
 class JobStatus(enum.StrEnum):

@@ -155,7 +155,7 @@ def extract_layout(doc: Document) -> tuple[list[PageLayout], dict]:
     meta["layout_engine"] = "reflow"
     if doc.source_type == SourceType.DOCX:
         blocks, title = text_extract.docx_blocks(src)
-    elif doc.source_type == SourceType.HTML:
+    elif doc.source_type in (SourceType.HTML, SourceType.WEB_CLIP):
         blocks, title = text_extract.html_blocks(raw.decode("utf-8", errors="replace"))
     elif doc.source_type == SourceType.MARKDOWN:
         blocks, title = text_extract.markdown_blocks(raw.decode("utf-8", errors="replace")), None

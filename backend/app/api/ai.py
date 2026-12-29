@@ -2,6 +2,7 @@ import asyncio
 
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.api.deps import Session
 from app.api.locks import no_active_profile, require
@@ -12,10 +13,15 @@ from app.api.schemas import (
     AISettingsIn,
     AskIn,
     ExplainIn,
+    ExplainPictureIn,
+    QuizIn,
+    QuizOut,
     SummarizeIn,
+    WritingHelpIn,
 )
 from app.models import AIProvider, AIRoute, Document, Page, Zone, ZoneBehavior
-from app.services.ai import providers, rag, routing
+from app.services import ingest
+from app.services.ai import providers, rag, routing, study_ai
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
@@ -209,3 +215,104 @@ async def explain(body: ExplainIn, session: Session) -> dict:
         "local": route.local,
         "note": route.note,
     }
+
+
+def _answer(route: routing.Route, answer: str) -> dict:
+    return {
+        "answer": answer,
+        "provider": route.provider,
+        "model": route.model,
+        "local": route.local,
+        "note": route.note,
+    }
+
+
+@router.post("/quiz", response_model=QuizOut, dependencies=[require("ai_chat")])
+async def quiz(body: QuizIn, session: Session) -> dict:
+    """Suggest practice questions. Nothing is saved: the person picks which ones to keep."""
+    if await session.get(Document, body.document_id) is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    q = (
+        select(Zone, Page.page_index)
+        .join(Page, Page.id == Zone.page_id)
+        .where(Zone.document_id == body.document_id, Zone.behavior != ZoneBehavior.IGNORE)
+        .options(selectinload(Zone.words))
+        .order_by(Zone.order_index)
+    )
+    if body.page_index is not None:
+        q = q.where(Page.page_index == body.page_index)
+    rows = (await session.execute(q)).all()
+    passages = study_ai.pick_passages([study_ai.Passage(z, p) for z, p in rows if z.words])
+    if not passages:
+        raise HTTPException(status_code=422, detail="There is no text to ask about here")
+    route = await _route(session, "quiz_generation")
+    route.params = {"max_tokens": 4000, "num_ctx": 16384, **route.params}
+    prompt = study_ai.quiz_prompt(passages, body.count, body.language, body.level)
+    reply = await _chat(route, prompt, [{"role": "user", "content": "Write the questions."}])
+    questions = study_ai.parse_quiz(reply, passages, body.count)
+    if not questions:
+        raise HTTPException(
+            status_code=502, detail="The AI's questions weren't usable. Please try again."
+        )
+    return {**_answer(route, ""), "questions": questions}
+
+
+@router.post("/explain-picture", response_model=AIAnswer, dependencies=[require("ai_chat")])
+async def explain_picture(body: ExplainPictureIn, session: Session) -> dict:
+    doc = await session.get(Document, body.document_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    render = (doc.meta or {}).get("render_pdf")
+    if not render:
+        raise HTTPException(status_code=422, detail="This document has no page pictures")
+    if body.page_index >= doc.page_count:
+        raise HTTPException(status_code=422, detail="That page doesn't exist")
+    try:
+        png = await asyncio.to_thread(
+            study_ai.crop_png, ingest.absolute(render), body.page_index, body.bbox
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    nearby = await session.scalars(
+        select(Zone.text)
+        .join(Page, Page.id == Zone.page_id)
+        .where(Zone.document_id == doc.id, Page.page_index == body.page_index)
+        .order_by(Zone.order_index)
+    )
+    route = await _route(session, "figure_explain")
+    prompt = study_ai.picture_prompt(
+        doc.title, "\n".join(t for t in nearby if t), body.language, body.level
+    )
+    try:
+        answer = await asyncio.to_thread(
+            providers.chat,
+            route.provider,
+            route.model,
+            prompt,
+            [{"role": "user", "content": "Explain this picture."}],
+            route.params,
+            png,
+        )
+    except providers.ProviderError as exc:
+        detail = str(exc)
+        if route.local and "not found" in detail:
+            detail = (
+                f"The local picture model isn't installed. Run “ollama pull {route.model}”, or "
+                "choose another engine for “Explain a picture” in Settings → AI."
+            )
+        raise HTTPException(status_code=502, detail=detail) from exc
+    return _answer(route, answer)
+
+
+@router.post("/writing-help", response_model=AIAnswer, dependencies=[require("ai_chat")])
+async def writing_help(body: WritingHelpIn, session: Session) -> dict:
+    if not body.text.strip():
+        raise HTTPException(status_code=422, detail="Write something first")
+    route = await _route(session, "draft_assist")
+    route.params = {"max_tokens": 4000, "num_ctx": 8192, **route.params}
+    answer = await _chat(
+        route,
+        study_ai.writing_prompt(body.action, body.language, body.level),
+        [{"role": "user", "content": body.text}],
+    )
+    return _answer(route, answer)

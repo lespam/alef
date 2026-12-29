@@ -2,9 +2,10 @@
 
 import { create } from "zustand";
 
-import { aiApi, type AIAnswer } from "@/lib/api";
+import { aiApi, type AIAnswer, type BBox } from "@/lib/api";
 import { useInspector } from "@/lib/stores/inspector";
 import { usePreferences } from "@/lib/stores/preferences";
+import { useReader } from "@/lib/stores/reader";
 
 export interface CopilotMessage {
   id: string;
@@ -23,6 +24,7 @@ interface CopilotState {
   ask: (question: string, scope: "document" | "library") => Promise<void>;
   summarize: (pageIndex: number | null) => Promise<void>;
   explain: (text: string, context?: string) => Promise<void>;
+  explainPicture: (pageIndex: number, bbox: BBox) => Promise<void>;
 }
 
 const id = () => Math.random().toString(36).slice(2, 10);
@@ -30,6 +32,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export const useCopilot = create<CopilotState>()((set, get) => {
   async function run(userText: string, call: () => Promise<AIAnswer>) {
+    get().reset(useReader.getState().doc?.id ?? null); // the panel may be opening just now
     const prefsOpen = usePreferences.getState();
     if (!prefsOpen.inspectorOpen) prefsOpen.set("inspectorOpen", true);
     useInspector.getState().show("ai");
@@ -75,6 +78,13 @@ export const useCopilot = create<CopilotState>()((set, get) => {
     explain: async (text, context) => {
       const short = text.length > 80 ? `${text.slice(0, 80)}…` : text;
       await run(`Explain: “${short}”`, () => aiApi.explain({ text, context, ...prefs() }));
+    },
+    explainPicture: async (pageIndex, bbox) => {
+      const doc = get().documentId ?? useReader.getState().doc?.id;
+      if (!doc) return;
+      await run(`Explain the picture on page ${pageIndex + 1}`, () =>
+        aiApi.explainPicture({ document_id: doc, page_index: pageIndex, bbox, ...prefs() }),
+      );
     },
   };
 });

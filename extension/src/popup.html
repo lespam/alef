@@ -14,15 +14,27 @@
       label { display:block; margin-top:12px; color:var(--muted); font-size:12px; }
       input { width:100%; box-sizing:border-box; margin-top:4px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:transparent; color:var(--ink); }
       button { margin-top:8px; padding:6px 10px; border-radius:6px; border:1px solid var(--line); background:transparent; color:var(--ink); cursor:pointer; }
+      button:disabled { opacity:.5; cursor:default; }
+      .primary, .wide { display:block; width:100%; padding:9px 10px; } .primary { margin-top:12px; font-weight:600; border-color:transparent; background:#2563EB; color:#fff; }
+      .check { display:flex; gap:8px; align-items:center; color:var(--ink); font-size:13px; } .check input { width:auto; margin:0; }
+      p { margin:8px 0 0; } .hint { color:var(--muted); font-size:12px; } details { margin-top:10px; } summary { cursor:pointer; color:var(--muted); font-size:12px; }
       :focus-visible { outline:3px solid #D97706; outline-offset:2px; }
     </style>
   </head>
   <body>
     <h1>LuminaRead</h1>
     <div id="status" class="status" role="status" aria-live="polite"><span class="dot"></span><span id="status-text">Checking…</span></div>
-    <label for="api-base">Backend URL</label>
-    <input id="api-base" type="url" spellcheck="false" />
-    <button id="save" type="button">Save &amp; reconnect</button>
+    <button id="read" class="primary" type="button" disabled>Read this page aloud</button>
+    <button id="clip" class="wide" type="button" disabled>Save this page to LuminaRead</button>
+    <label class="check"><input id="obsidian" type="checkbox" /> Also save it in Obsidian</label>
+    <p id="message" role="status"></p>
+    <p class="hint">Tip: select text and right-click to read only that part or look up a word.</p>
+    <details>
+      <summary>Connection</summary>
+      <label for="api-base">LuminaRead address</label>
+      <input id="api-base" type="url" spellcheck="false" />
+      <button id="save" type="button">Save &amp; reconnect</button>
+    </details>
     <script type="module" src="popup.js"></script>
   </body>
 </html>

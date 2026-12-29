@@ -3,7 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { studyApi, type LookupResult } from "@/lib/api";
-import { LANGUAGES } from "@/lib/languages";
+import { LANGUAGES, languageLabel, TRANSLATE_LANGUAGES } from "@/lib/languages";
 import { useAnnotations } from "@/lib/stores/annotations";
 import { usePreferences } from "@/lib/stores/preferences";
 import { useReader } from "@/lib/stores/reader";
@@ -234,9 +234,9 @@ export function WordLookup() {
               className="rounded-md border border-line bg-canvas px-2 py-1 text-sm"
             >
               <option value="">No translation</option>
-              {LANGUAGES.filter((l) => l.code !== lang).map((l) => (
+              {TRANSLATE_LANGUAGES.filter((l) => l.code !== lang).map((l) => (
                 <option key={l.code} value={l.code}>
-                  {l.label}
+                  {languageLabel(l)}
                 </option>
               ))}
             </select>

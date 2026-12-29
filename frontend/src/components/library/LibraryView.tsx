@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, type DocumentSummary } from "@/lib/api";
+import { languageName } from "@/lib/languages";
 
 const ACCEPT = ".pdf,.epub,.docx,.md,.markdown,.txt,.html,.htm,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.gif,.webp";
 const STATUS_LABEL: Record<DocumentSummary["status"], string> = {
@@ -128,6 +129,7 @@ export function LibraryView() {
               <span className="text-xs text-ink-muted">
                 {d.source_type.toUpperCase()} · {d.page_count} {d.page_count === 1 ? "page" : "pages"}
                 {d.author ? ` · ${d.author}` : ""}
+                {d.translated_from ? ` · ${languageName(d.language)} translation of “${d.translated_from}”` : ""}
               </span>
             </div>
             <span

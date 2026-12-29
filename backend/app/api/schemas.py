@@ -5,7 +5,14 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models import AnnotationType, DocumentStatus, SourceType, ZoneBehavior, ZoneKind
+from app.models import (
+    AnnotationType,
+    DocumentStatus,
+    JobStatus,
+    SourceType,
+    ZoneBehavior,
+    ZoneKind,
+)
 
 
 class DocumentOut(BaseModel):
@@ -20,6 +27,7 @@ class DocumentOut(BaseModel):
     status: DocumentStatus
     created_at: datetime
     updated_at: datetime
+    translated_from: str | None = None
 
 
 class HighlightColorOut(BaseModel):
@@ -669,6 +677,12 @@ class ObsidianStatus(BaseModel):
     vault_ok: bool
     problem: str | None = None
     last_export: dict[str, Any] | None = None
+    auto_minutes: int = 0
+    auto_error: str | None = None
+
+
+class ObsidianAutoIn(BaseModel):
+    minutes: Literal[0, 15, 60, 1440]
 
 
 class ObsidianExportOut(BaseModel):
@@ -845,3 +859,116 @@ class SketchSummary(BaseModel):
 
 class SketchOut(SketchSummary):
     scene: dict[str, Any]
+
+
+# ------------------------------------------------------------------ document translation
+
+
+class TranslateIn(BaseModel):
+    language: str = Field(max_length=16)
+    provider: Literal["ollama", "gemini", "anthropic", "openai"] | None = None
+
+
+class TranslationJobOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    document_id: str
+    target_language: str
+    status: JobStatus
+    provider: str
+    model: str
+    done: int
+    total: int
+    error: str | None
+    result_document_id: str | None
+    created_at: datetime
+
+
+# ------------------------------------------------------------------- bookmarks
+
+
+class BookmarkIn(BaseModel):
+    document_id: str
+    page_index: int = Field(ge=0)
+    zone_id: str | None = None
+    y: float | None = Field(default=None, ge=0, le=1)
+    label: str = Field(default="", max_length=200)
+
+
+class BookmarkPatch(BaseModel):
+    label: str = Field(max_length=200)
+
+
+class BookmarkOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    document_id: str
+    document_title: str = ""
+    page_index: int
+    zone_id: str | None
+    y: float | None
+    label: str
+    snippet: str
+    created_at: datetime
+
+
+# ------------------------------------------------- AI: questions, pictures, writing
+
+
+class QuizIn(BaseModel):
+    document_id: str
+    page_index: int | None = Field(default=None, ge=0)
+    count: int = Field(default=5, ge=1, le=12)
+    language: str = "en"
+    level: Level = "standard"
+
+
+class QuizQuestion(BaseModel):
+    page_index: int
+    word_ids: list[str]
+    quoted_text: str
+    body: dict[str, Any]  # a valid bubble_note body
+
+
+class QuizOut(BaseModel):
+    questions: list[QuizQuestion]
+    provider: str
+    model: str
+    local: bool
+    note: str | None = None
+
+
+class ExplainPictureIn(BaseModel):
+    document_id: str
+    page_index: int = Field(ge=0)
+    bbox: tuple[float, float, float, float]
+    language: str = "en"
+    level: Level = "simple"
+
+
+class WritingHelpIn(BaseModel):
+    action: Literal["feedback", "clearer", "next"]
+    text: str = Field(min_length=1, max_length=40000)
+    language: str = "en"
+    level: Level = "standard"
+
+
+# ------------------------------------------------------------------- web clips
+
+
+class ClipIn(BaseModel):
+    url: str = Field(min_length=8, max_length=4000, pattern=r"^https?://")
+    title: str = Field(default="", max_length=512)
+    author: str = Field(default="", max_length=512)
+    html: str = Field(min_length=1, max_length=5_000_000)
+    language: str = Field(default="en", max_length=16)
+    to_obsidian: bool = False
+
+
+class ClipOut(BaseModel):
+    document: DocumentDetail
+    created: bool
+    obsidian_path: str | None = None
+    notice: str | None = None

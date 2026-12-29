@@ -7,10 +7,13 @@ import { TopBar } from "@/components/TopBar";
 export function AppShell({
   children,
   toolbar,
+  belowToolbar,
   inspectorTabs,
 }: {
   children: React.ReactNode;
   toolbar?: React.ReactNode;
+  /** Fixed strip between the top bar and the scrolling content (reading progress). */
+  belowToolbar?: React.ReactNode;
   inspectorTabs?: InspectorTab[];
 }) {
   return (
@@ -26,6 +29,7 @@ export function AppShell({
       <div className="flex min-w-0 flex-1 flex-col">
         <ProfileBanner />
         <TopBar>{toolbar}</TopBar>
+        {belowToolbar}
         <main id="main" className="flex-1 overflow-y-auto">
           {children}
         </main>

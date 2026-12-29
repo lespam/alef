@@ -1,5 +1,8 @@
 """FastAPI entrypoint. Run with ``uv run uvicorn app.main:app --reload --port 8000``."""
 
+import asyncio
+import contextlib
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -9,7 +12,9 @@ from app import __version__
 from app.api import (
     ai,
     annotations,
+    bookmarks,
     citations,
+    clips,
     connectors,
     cornell,
     health,
@@ -17,6 +22,7 @@ from app.api import (
     profiles,
     reference,
     sketches,
+    translation,
     tts,
     vocabulary,
     writing,
@@ -26,6 +32,21 @@ from app.api import settings as settings_api
 from app.config import get_settings
 from app.db import SessionLocal, init_db
 from app.seed import seed_defaults
+from app.services.connectors import obsidian
+from app.services.translation import jobs
+
+log = logging.getLogger(__name__)
+
+
+async def _auto_export_loop() -> None:
+    """Once a minute, export to Obsidian if the person's schedule says so."""
+    while True:
+        await asyncio.sleep(60)
+        try:
+            async with SessionLocal() as session:
+                await obsidian.auto_export(session)
+        except Exception:  # keep the schedule alive whatever happens
+            log.exception("Automatic Obsidian export failed")
 
 
 @asynccontextmanager
@@ -36,7 +57,12 @@ async def lifespan(_app: FastAPI):
     await init_db()
     async with SessionLocal() as session:
         await seed_defaults(session)
+        await jobs.mark_interrupted(session)
+    auto = asyncio.create_task(_auto_export_loop())
     yield
+    auto.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await auto
 
 
 def create_app() -> FastAPI:
@@ -52,6 +78,7 @@ def create_app() -> FastAPI:
     )
     app.include_router(health.router, prefix="/api")
     app.include_router(library.router, prefix="/api")
+    app.include_router(translation.router, prefix="/api")
     app.include_router(zones.router, prefix="/api")
     app.include_router(tts.router, prefix="/api")
     app.include_router(annotations.router, prefix="/api")
@@ -65,6 +92,8 @@ def create_app() -> FastAPI:
     app.include_router(connectors.router, prefix="/api")
     app.include_router(profiles.router, prefix="/api")
     app.include_router(sketches.router, prefix="/api")
+    app.include_router(bookmarks.router, prefix="/api")
+    app.include_router(clips.router, prefix="/api")
     return app
 
 

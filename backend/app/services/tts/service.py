@@ -111,6 +111,27 @@ async def resolve_voice(session: AsyncSession, requested: str | None, language: 
     )
 
 
+def fit_language(voice_id: str, language: str) -> str:
+    """A voice that can speak ``language``, for text whose language is certain (translations).
+
+    Kokoro voices speak one language each, so a saved English voice would misread a Spanish
+    translation. Gemini voices speak all of them and are kept as chosen.
+    """
+    lang = language[:2]
+    engine, _, _name = voice_id.partition(":")
+    if engine != "kokoro":
+        return voice_id
+    own = next((v.language[:2] for v in ENGINES[engine].voices() if v.id == voice_id), None)
+    if own == lang:
+        return voice_id
+    if lang in KOKORO_DEFAULT_BY_LANG:
+        return f"kokoro:{KOKORO_DEFAULT_BY_LANG[lang]}"
+    gemini = ENGINES.get("gemini")  # e.g. German, which Kokoro doesn't speak
+    if gemini is not None and gemini.status()[0] and (voices := gemini.voices()):
+        return voices[0].id
+    return voice_id
+
+
 async def _synthesize(voice_id: str, text: str, style: str | None) -> Synthesis:
     engine, voice = split_voice(voice_id)
     ok, reason = engine.status()
@@ -165,6 +186,8 @@ async def render_zone(session: AsyncSession, zone_id: str, voice: str | None) ->
         raise EngineUnavailable("This zone has no text to read")
     doc = await session.get(Document, zone.document_id)
     voice_id = await resolve_voice(session, voice, doc.language if doc else "en")
+    if doc is not None and doc.translated_from:
+        voice_id = fit_language(voice_id, doc.language)
     prefs = await get_prefs(session)
     _apply_engine_prefs(prefs)
     engine_name, _, voice_name = voice_id.partition(":")

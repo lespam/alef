@@ -35,6 +35,8 @@ export interface DocumentSummary {
   status: DocumentStatus;
   created_at: string;
   updated_at: string;
+  /** Title of the original when this document is a translation. */
+  translated_from: string | null;
 }
 
 export interface DocumentDetail extends DocumentSummary {
@@ -151,6 +153,7 @@ export const api = {
   reprocess: (id: string) => request<DocumentDetail>(`/documents/${id}/reprocess`, { method: "POST" }),
   deleteDocument: (id: string) => request<void>(`/documents/${id}`, { method: "DELETE" }),
   fileUrl: (id: string) => `/api/documents/${id}/file`,
+  downloadUrl: (id: string) => `/api/documents/${id}/download`,
   pages: (id: string) => request<PageInfo[]>(`/documents/${id}/pages`),
   layout: (id: string, pageIndex: number) =>
     request<PageLayout>(`/documents/${id}/pages/${pageIndex}/layout`),
@@ -168,6 +171,67 @@ export const api = {
     request<Zone[]>(`/zones/${id}/split`, json("POST", { at_word_id: atWordId })),
   reorderZones: (pageId: string, ids: string[]) =>
     request<Zone[]>("/zones/reorder", json("POST", { page_id: pageId, zone_ids: ids })),
+};
+
+// ------------------------------------------------------- document translation
+
+export interface TranslationLanguage {
+  code: string;
+  label: string;
+  english: string;
+}
+
+export interface TranslationJob {
+  id: string;
+  document_id: string;
+  target_language: string;
+  status: "queued" | "running" | "done" | "failed" | "cancelled";
+  provider: AIProviderName;
+  model: string;
+  done: number;
+  total: number;
+  error: string | null;
+  result_document_id: string | null;
+}
+
+export interface Translations {
+  /** The original first, then its finished translations. */
+  documents: { id: string; title: string; language: string; original: boolean }[];
+  jobs: TranslationJob[];
+  /** Passages left in the original language in this document. */
+  kept_original: number;
+}
+
+export const translationApi = {
+  languages: () => request<TranslationLanguage[]>("/translation/languages"),
+  of: (documentId: string) => request<Translations>(`/documents/${documentId}/translations`),
+  start: (documentId: string, language: string, provider?: AIProviderName) =>
+    request<TranslationJob>(`/documents/${documentId}/translate`, json("POST", { language, provider: provider ?? null })),
+  job: (id: string) => request<TranslationJob>(`/translations/${id}`),
+  cancel: (id: string) => request<TranslationJob>(`/translations/${id}/cancel`, { method: "POST" }),
+};
+
+// ------------------------------------------------------------------- bookmarks
+
+export interface Bookmark {
+  id: string;
+  document_id: string;
+  document_title: string;
+  page_index: number;
+  zone_id: string | null;
+  /** 0–1, share of the page height. */
+  y: number | null;
+  label: string;
+  snippet: string;
+  created_at: string;
+}
+
+export const bookmarksApi = {
+  list: (documentId?: string) => request<Bookmark[]>(`/bookmarks${qs({ document_id: documentId })}`),
+  add: (b: { document_id: string; page_index: number; zone_id: string | null; y: number | null }) =>
+    request<Bookmark>("/bookmarks", json("POST", b)),
+  rename: (id: string, label: string) => request<Bookmark>(`/bookmarks/${id}`, json("PATCH", { label })),
+  remove: (id: string) => request<void>(`/bookmarks/${id}`, { method: "DELETE" }),
 };
 
 // ------------------------------------------------------------------- TTS & settings
@@ -676,7 +740,31 @@ export interface AIAnswer {
   notice: string | null;
 }
 
+export interface QuizQuestion {
+  page_index: number;
+  word_ids: string[];
+  quoted_text: string;
+  body: {
+    question_type: "multiple_choice" | "true_false" | "short_answer";
+    prompt: string;
+    choices: string[];
+    answer: number | boolean | string[];
+    explanation: string;
+  };
+}
+
+export type WritingHelpAction = "feedback" | "clearer" | "next";
+
 export const aiApi = {
+  quiz: (body: { document_id: string; page_index: number | null; count: number; language: string; level: AILevel }) =>
+    request<{ questions: QuizQuestion[]; provider: AIProviderName; model: string; local: boolean; note: string | null }>(
+      "/ai/quiz",
+      json("POST", body),
+    ),
+  explainPicture: (body: { document_id: string; page_index: number; bbox: BBox; language: string; level: AILevel }) =>
+    request<AIAnswer>("/ai/explain-picture", json("POST", body)),
+  writingHelp: (body: { action: WritingHelpAction; text: string; language: string; level: AILevel }) =>
+    request<AIAnswer>("/ai/writing-help", json("POST", body)),
   status: (documentId?: string) => request<AIStatus>(`/ai/status${qs({ document_id: documentId })}`),
   setRoute: (task: string, provider: AIProviderName, model: string) =>
     request<{ task: string }>(`/ai/routes/${task}`, json("PUT", { provider, model })),
@@ -715,6 +803,9 @@ export interface ObsidianStatus {
   vault_ok: boolean;
   problem: string | null;
   last_export: { at: string; written: number; unchanged: number; conflicts: number } | null;
+  /** Export on its own every N minutes; 0 = only by hand. */
+  auto_minutes: number;
+  auto_error: string | null;
 }
 
 export interface ObsidianExportResult {
@@ -794,6 +885,7 @@ export const connectorsApi = {
   setVault: (vault_path: string) => request<ObsidianStatus>("/connectors/obsidian", json("PUT", { vault_path })),
   exportObsidian: (options?: Partial<ExportOptions>, overwrite = false) =>
     request<ObsidianExportResult>("/connectors/obsidian/export", json("POST", { options: options ?? {}, overwrite })),
+  setObsidianAuto: (minutes: number) => request<ObsidianStatus>("/connectors/obsidian/auto", json("PUT", { minutes })),
   zipUrl: "/api/connectors/obsidian/export.zip",
 
   drive: () => request<DriveStatus>("/connectors/gdrive"),

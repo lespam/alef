@@ -50,7 +50,14 @@ backend/      Python 3.11+, FastAPI, async SQLAlchemy, SQLite (+FTS5)
                         ffmpeg MP3/M4B + chapters), service (registry, cache, export)
       ai/               providers (native httpx adapters: Ollama, Gemini, Anthropic, OpenAI;
                         chat + embeddings), routing (per-task route + local→cloud fallback),
-                        rag (FTS5 + vector hybrid retrieval, RRF, indexing, prompts)
+                        rag (FTS5 + vector hybrid retrieval, RRF, indexing, prompts),
+                        study_ai (practice questions, picture explanations, writing help)
+      languages.py      98 language names (word translation, AI answers)
+      clips.py          article HTML from the extension → clean blocks / HTML / Markdown
+      translation/      whole-document translation: segments (inline tags), engine (prompts,
+                        retries), pdf_layout (paragraphs + styles from geometry), pdf_render
+                        (typesetting, erase, overlay), pdf_document, files (docx/html/md/txt),
+                        jobs (background runner, resume, cancel)
       vault.py          pure Markdown/Canvas renderer of study material (Obsidian flavor),
                         "keep my notes" marker merge; shared by Obsidian and Drive
       connectors/       obsidian (vault export + zip), gdrive (OAuth PKCE, sync, import;
@@ -66,6 +73,8 @@ frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zu
     reader/         Reader, PdfPage (PDF.js canvas), ZoneOverlay (SVG editor), ZonePanel,
                     ReflowView, TtsHighlight (click-to-read + drag-select), FocusStrip,
                     PlayerBar, VoiceSelect, AnnotationLayer (marks SVG + note markers),
+                    TranslateMenu (dialog + language switch), ReadingProgress (line under the
+                    top bar), BookmarkButton, PictureTool (choose a picture to explain),
                     SelectionPill, AnnotationEditor (popover per type), MarkMenu, NotesPanel
     settings/       VoiceSettings (Gemini key, engines, default voice), AISettings
                     (providers, Claude/OpenAI keys, cloud fallback, task routes, indexing),
@@ -75,23 +84,29 @@ frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zu
                     (next/dynamic, ssr off; autosave on element version change)
     ProfileBanner   active exam profile: name, locks, countdown, leave with password
     catalogs/       FindBooks (/catalogs: OPDS catalogs + Google Drive import)
+    bookmarks/      BookmarksView (/bookmarks), BookmarkItem
     ai/             CopilotPanel (reader "Ask AI" tab), AnswerText (safe mini-Markdown +
                     clickable [n] citations)
-    study/          StudyPanel (reader tab), CornellEditor (/study/cornell/[id]),
+    study/          StudyPanel (reader tab), PracticeQuestions, CornellEditor (/study/cornell/[id]),
                     StudyLibrary (/study "Extracted Notes"), VocabCard
                     + reader/WordLookup (dictionary popover), TalkingCalculator (top bar)
     writing/        WritingLibrary (/write), WritingStudio (/write/[id]?view=map|outline|
                     draft), MindMapCanvas (React Flow), OutlineEditor, DraftEditor,
-                    SpellCheckPanel, CitationsPanel
+                    SpellCheckPanel, CitationsPanel, WritingHelpPanel
   src/lib/        theme.ts (tokens mirror), api.ts (typed client), pdf.ts (lazy PDF.js),
                   stores/ (preferences = persisted prefs incl. TTS, reader = document/zone
                   state, tts = live playback, annotations = notes + word selection +
                   placement tool + dictionary request, study = Cornell + vocab of the open
                   document, writing = editor bridge for side panels, copilot = AI chat,
                   inspector = open a drawer tab programmatically, profile = active exam
-                  profile + useLocked(feature)), tts/ (controller.ts, units.ts,
+                  profile + useLocked(feature), place = reading position + bookmarks),
+                  readingPosition.ts (where the reader is; go to a place), tts/ (controller.ts, units.ts,
                   speak.ts = one-off speech), writing/dictation.ts
 extension/    Manifest V3 companion ("Read & Clip the Web"), plain ES modules, no build step
+  src/background.js  only part that calls the backend; menus; relays audio time to the tab
+  src/content.js     injected on demand: article finder, read aloud (CSS Custom Highlights),
+                     lookup card, clip; controls in a closed shadow root
+  src/offscreen.*    audio player (works on sites whose CSP blocks outside media)
 Makefile      Single entry point for dev commands
 docker-compose.yml  backend + frontend (+ `--profile ollama`); data in volume `lumina-data`
 ```
@@ -197,6 +212,9 @@ The Next.js dev server rewrites `/api/*` to `LUMINA_API_URL` (default
 | `ai_routes` | Per-task model routing | `task` PK, `provider` (ollama/gemini/anthropic/openai), `model`, `params` |
 | `zone_embeddings` | RAG vectors | `zone_id` PK, `model`, `dim`, `vector` (float32 bytes), `text_sha256` |
 | `sync_records` | Connector bookkeeping | `connector` (obsidian/google_drive), `entity_type`, `entity_id`, `remote_id`, `remote_path`, `content_sha256`, `remote_modified_at`, `synced_at` |
+| `bookmarks` | Saved places, one per page | `document_id`, `page_index`, `zone_id` (hint, no FK), `y` (0–1 of the page), `label`, `snippet` |
+| `translation_jobs` | Document translation runs | `document_id`, `target_language`, `status` (queued/running/done/failed/cancelled), `provider`, `model`, `done`, `total`, `error`, `result_document_id` |
+| `translation_memory` | Translated passages, so a stopped run resumes | `key` = sha256(model, language, text) PK, `text` |
 | `settings` | Non-secret key/value prefs | `key`, `value` JSON |
 | `zone_fts` | **FTS5 virtual table** (created in `db.init_db`) | `text`, `zone_id`, `document_id`, `page_index` (unindexed) |
 
@@ -342,7 +360,7 @@ voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in au
 
 ### AI copilot (Step 5a)
 - **Tasks** (`routing.TASKS`): rag_chat, summarize, socratic_tutor, draft_assist, quiz_generation,
-  figure_explain, embeddings. Each has an `ai_routes` row (default: Ollama). If the routed
+  figure_explain, translate, embeddings. Each has an `ai_routes` row (default: Ollama). If the routed
   provider is unavailable and `settings["ai"].cloud_fallback` (default true) is on, the first
   cloud provider with a key is used (Gemini → Anthropic → OpenAI) and `note` says so. With
   fallback off, a down local provider is a 503: documents never leave the machine.
@@ -403,6 +421,46 @@ voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in au
   `usePreferences` when the profile starts. The UI hides locked tools via `useLocked`.
 - **Sketches**: scene cleaned on save (deleted elements and volatile appState dropped), ≤ 20 MB.
   Exports: PNG / SVG / `.excalidraw` client-side; Obsidian/Drive get `Sketches/<title>.excalidraw`.
+
+### Document translation (Step 6)
+- `POST /documents/{id}/translate` makes a **new library document** (`meta.translation = {source_id,
+  source_title, source_language, language, provider, model, kept_original, scanned_pages}`); the
+  original and its annotations are never touched. Targets: `segments.TARGETS` (es, en, fr, de, hi).
+- **PDF / EPUB / images**: lines are regrouped into paragraphs from geometry; only the text is
+  erased (per run) and the translation is typeset in the same box with MuPDF Story (same size,
+  color, bold/italic, alignment, links), shrinking or using free room below when it is longer.
+  Pictures, lines, tables and backgrounds are untouched. Word boxes come from the typesetter, so
+  read-aloud highlighting is exact. Output zones reuse the source zones' order, kind, behavior.
+- Inline styles travel through the model as `<t1>…</t1>` tags; a reply with missing or extra tags is
+  retried, then accepted without styles. Built-up formulas (fractions, roots) and passages the
+  model can't translate stay in the original language and are counted in `kept_original`.
+- Scans: OCR words are covered with the page color and the translation is written on top.
+- DOCX is edited in place in its XML; HTML, Markdown and text keep their markup.
+- Hindi uses the bundled Noto Devanagari fonts (`app/assets/fonts`, OFL).
+- One job runs at a time (`jobs.py`); a restart marks it failed and trying again resumes from
+  `translation_memory`. The dialog's provider is used as chosen, never swapped silently.
+- Translated PDFs can't be reprocessed (409). Read aloud picks a voice of the translation's
+  language when a Kokoro voice of another language is saved (`tts.service.fit_language`).
+
+### Reading progress and bookmarks (Step 6)
+- `readingPosition()`: the spoken word while reading aloud; otherwise a line that slides from the
+  window's top to its bottom as you scroll, so the ends are exactly 0% and 100%. After a pause the
+  position stays on the last word until the person scrolls. Works in Page and Reflow.
+- `goToPlace()` puts an exact place back on that same line (bookmark, Page ↔ Reflow switch).
+  URLs: `/read/{id}?page=3` and `/read/{id}?bookmark={id}`. Toggle: `preferences.progressLine`.
+
+### AI study and writing help (Step 6)
+- **Practice questions**: the API only suggests; malformed or unanswerable items are dropped. Kept
+  questions are normal `bubble_note` annotations anchored to the quoted words.
+- **Explain a picture**: the server crops the page (drawings and labels included) and sends a PNG;
+  `providers.chat(..., image=)` supports all four providers. Local default: `llava:7b`.
+- **Writing help**: feedback, help to continue, and "clearer", which rewrites only the selection
+  and only after the person accepts it.
+
+### Extension (Step 6)
+- Pages never talk to the backend: content script → service worker → API. Article text is sent as
+  escaped HTML built from visible text; the server parses it again into clean blocks.
+- The page's DOM is never modified. Text from outside is always set with `textContent`.
 
 ### Migrations
 Step 1 uses `Base.metadata.create_all` (`make init-db`, also run on API startup).
@@ -472,6 +530,19 @@ Implemented:
   `GET /api/opds/browse?url=`, `GET /api/opds/search?url=&q=`, `POST /api/opds/import`
   {href, title, authors, language, entry_id} → 202 + document
 
+- `PUT /api/connectors/obsidian/auto` {minutes 0|15|60|1440}: export on a schedule (loop in
+  `main.py`, once a minute; never overwrites edited notes; skipped while exports are locked)
+- `GET /api/translation/languages`, `GET /api/documents/{id}/translations`,
+  `POST /api/documents/{id}/translate` {language, provider?} → 202 job,
+  `GET /api/translations/{job_id}`, `POST /api/translations/{job_id}/cancel`,
+  `GET /api/documents/{id}/download` (always an attachment)
+- `GET|POST /api/bookmarks` (`?document_id=`), `PATCH|DELETE /api/bookmarks/{id}`
+- `POST /api/ai/quiz` {document_id, page_index?, count, language, level} → questions (not saved),
+  `POST /api/ai/explain-picture` {document_id, page_index, bbox, language, level},
+  `POST /api/ai/writing-help` {action feedback|clearer|next, text, language, level}
+- `POST /api/clips` {url, title, author, html, language, to_obsidian} → 202 {document, created,
+  obsidian_path, notice}
+
 - `GET|POST /api/profiles`, `PATCH|DELETE /api/profiles/{id}`, `GET /api/profiles/active`,
   `POST /api/profiles/{id}/activate`, `POST /api/profiles/deactivate` {password}
 - `GET|POST /api/sketches`, `GET|PATCH|DELETE /api/sketches/{id}`
@@ -524,3 +595,8 @@ Writing Studio, Sketches, Settings) → exam banner → top bar → main canvas 
   - [x] **5a** AI routing (local-first, cloud fallback), hybrid RAG with page citations, Ask AI panel, summarize / explain with AI, AI settings
   - [x] **5b** Obsidian exporter (+ canvas, zip), Google Drive OAuth backup + import, OPDS catalogs (Bookshare not included)
   - [x] **5c** accommodation / exam locks (server-side), Excalidraw sketch boards, `docker-compose.yml`
+- [x] **Step 6** document translation that keeps the layout (es, en, fr, de, hi), reading progress line,
+  bookmarks, practice questions, explain a picture, writing help, working browser extension,
+  scheduled Obsidian export, 98 languages for word translation.
+  Left out on purpose: dragging text into Cornell notes (highlights already flow in), scheduled
+  Google Drive sync (needs a test with a real OAuth client first), Bookshare (partner key)

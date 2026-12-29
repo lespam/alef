@@ -2,8 +2,11 @@
 
 import { useMemo, useState } from "react";
 
+import { BookmarkItem } from "@/components/bookmarks/BookmarkItem";
 import { annotationsApi, type Annotation, type AnnotationType, type StudyOutline } from "@/lib/api";
 import { annotationLabel, indexWords, useAnnotations, wordRanges } from "@/lib/stores/annotations";
+import { goToPlace } from "@/lib/readingPosition";
+import { usePlace } from "@/lib/stores/place";
 import { useLocked } from "@/lib/stores/profile";
 import { useReader } from "@/lib/stores/reader";
 import { readAloud } from "@/lib/tts/controller";
@@ -62,6 +65,7 @@ export function NotesPanel() {
   const documentId = useAnnotations((s) => s.documentId);
   const doc = useReader((s) => s.doc);
   const layouts = useReader((s) => s.layouts);
+  const bookmarks = usePlace((s) => s.bookmarks);
   const color = usePaletteColor();
   const [filter, setFilter] = useState<Filter>("all");
   const [colors, setColors] = useState<string[]>([]); // empty = all colors
@@ -132,6 +136,26 @@ export function NotesPanel() {
 
   return (
     <div className="space-y-5 text-sm">
+      {bookmarks.length > 0 && (
+        <section aria-labelledby="notes-bookmarks">
+          <h3 id="notes-bookmarks" className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+            Bookmarks
+          </h3>
+          <ul className="space-y-1">
+            {bookmarks.map((b) => (
+              <li key={b.id}>
+                <BookmarkItem
+                  b={b}
+                  onOpen={() => void goToPlace({ pageIndex: b.page_index, zoneId: b.zone_id, y: b.y })}
+                  onRename={(label) => void usePlace.getState().rename(b.id, label)}
+                  onRemove={() => void usePlace.getState().remove(b.id)}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section aria-labelledby="notes-colors">
         <h3 id="notes-colors" className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-muted">
           Colors

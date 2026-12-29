@@ -10,6 +10,8 @@ interface EditorBridge {
   insert: (text: string) => void;
   replace: (start: number, end: number, text: string) => void;
   select: (start: number, end: number) => void;
+  /** The text selected in the draft ("" when nothing is). */
+  selection: () => string;
 }
 
 interface WritingState {

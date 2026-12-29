@@ -80,6 +80,10 @@ export const DraftEditor = forwardRef<DraftEditorHandle, {
         const v = valueRef.current;
         setText(v.slice(0, start) + text + v.slice(end), start + text.length);
       },
+      selection: () => {
+        const el = ref.current;
+        return el ? el.value.slice(el.selectionStart, el.selectionEnd) : "";
+      },
       select: (start, end) => {
         const el = ref.current;
         if (!el) return;

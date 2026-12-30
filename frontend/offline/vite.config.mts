@@ -43,12 +43,19 @@ function offlineFiles(): Plugin {
   };
 }
 
+/**
+ * OAuth client of the published app ("Web application" in Google Cloud). It is public by design:
+ * Google only sends sign-ins back to the addresses registered for it. Empty = no Drive buttons.
+ */
+const GOOGLE_CLIENT_ID = "";
+
 export default defineConfig({
   root: here,
   base: "./",
   plugins: [react(), tailwindcss(), offlineFiles()],
   define: {
     "process.env.NEXT_PUBLIC_OFFLINE": '"1"',
+    "process.env.GOOGLE_CLIENT_ID": JSON.stringify(process.env.GOOGLE_CLIENT_ID ?? GOOGLE_CLIENT_ID),
     "process.env.IS_PREACT": '"false"',
   },
   resolve: {

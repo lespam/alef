@@ -33,7 +33,7 @@ export async function updateColor(key: string, patch: { label?: string; color?: 
   const c = (await palette()).find((x) => x.key === key);
   if (!c) throw new ApiProblem(404, "Color not found");
   const out = { ...c, label: patch.label ?? c.label, color: (patch.color ?? c.color).toUpperCase() };
-  await db.put("colors", { ...out, id: key });
+  await db.put("colors", { ...out, id: key, updated_at: now() });
   return out;
 }
 

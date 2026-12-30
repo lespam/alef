@@ -4,7 +4,7 @@ import type { DocumentStatus } from "@/lib/api";
 
 import { pdfjs, pdfOptions } from "../pdf";
 import { db, type Row } from "./db";
-import { ApiProblem, now, uuid } from "./http";
+import { ApiProblem, now } from "./http";
 import { buildPage, markRunningHeads, pageFromFragments, type Fragment, type PageRow, type RawPage } from "./layout";
 import { docx, epub, guessLanguage, html, markdownBlocks, paginate, plainBlocks, type Extracted } from "./text";
 
@@ -45,7 +45,8 @@ export async function importFile(file: File): Promise<DocumentRow> {
   if (same && same.status !== "failed") return same;
   if (same) await removeDocument(same.id);
   const doc: DocumentRow = {
-    id: uuid(),
+    // From the content: the same file imported on two devices is one document after a sync.
+    id: hash.slice(0, 32).replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-"),
     title: file.name.replace(/\.[^.]+$/, "").replaceAll("_", " ").trim() || "Untitled",
     author: null,
     language: "en",

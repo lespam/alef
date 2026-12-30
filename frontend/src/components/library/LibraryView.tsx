@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { api, type DocumentSummary } from "@/lib/api";
 import { OFFLINE } from "@/lib/platform";
@@ -15,7 +15,8 @@ const STATUS_LABEL: Record<DocumentSummary["status"], string> = {
   failed: "Failed",
 };
 
-export function LibraryView() {
+/** `extra`: more ways to import, shown under "Choose files". */
+export function LibraryView({ extra }: { extra?: ReactNode }) {
   const [docs, setDocs] = useState<DocumentSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(0);
@@ -94,6 +95,7 @@ export function LibraryView() {
         >
           Choose files
         </button>
+        {extra}
         <input
           ref={inputRef}
           type="file"

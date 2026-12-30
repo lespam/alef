@@ -2,13 +2,13 @@
 
 import { strFromU8, strToU8, unzipSync, zip, type Zippable } from "fflate";
 
-import { db, TABLES, type Row, type Table } from "./server/db";
+import { db, DELETED, TABLES, type Row, type Table } from "./server/db";
 import { guard } from "./server/profiles";
 
 const FORMAT = "luminaread-backup";
 const PREFS = "luminaread.preferences";
 /** Exam profiles stay on the device: their passwords don't belong in a file. */
-const SAVED = TABLES.filter((t) => t !== "profiles" && t !== "settings");
+export const SAVED = TABLES.filter((t) => t !== "profiles" && t !== "settings");
 const BLOBS: Table[] = ["files", "audio"];
 type BlobRow = Row & { blob: Blob };
 
@@ -55,6 +55,10 @@ export async function restoreBackup(file: Blob): Promise<number> {
     return { t, rows: rows as Row[] };
   });
   if (tables.some(({ rows }) => rows.some((r) => typeof r?.id !== "string"))) throw bad;
+  // What was deleted here and comes back counts as new, or the next Drive sync would delete it again.
+  const deleted = new Set((await db.keys("settings")).filter((k) => k.startsWith(DELETED)));
+  const time = new Date().toISOString();
+  for (const { t, rows } of tables) for (const r of rows) if (deleted.has(`${DELETED}${t}/${r.id}`)) r.updated_at = time;
   for (const { t, rows } of tables) for (let i = 0; i < rows.length; i += 50) await db.put(t, ...rows.slice(i, i + 50));
   if (info.preferences) localStorage.setItem(PREFS, info.preferences);
   return tables.find(({ t }) => t === "documents")!.rows.length;

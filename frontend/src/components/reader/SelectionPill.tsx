@@ -7,6 +7,7 @@ import { useCopilot } from "@/lib/stores/copilot";
 import { useLocked } from "@/lib/stores/profile";
 import { useReader } from "@/lib/stores/reader";
 import { useTts } from "@/lib/stores/tts";
+import { PHONE, useMedia } from "@/lib/useMedia";
 import { readAloud } from "@/lib/tts/controller";
 
 function Tool({
@@ -27,7 +28,7 @@ function Tool({
       title={shortcut ? `${label} (${shortcut})` : label}
       aria-keyshortcuts={shortcut}
       onClick={onClick}
-      className="grid size-8 place-items-center rounded-md text-ink hover:bg-panel"
+      className="grid size-8 [.docked_&]:h-11 [.docked_&]:w-full place-items-center rounded-md text-ink hover:bg-panel"
     >
       {children}
     </button>
@@ -43,6 +44,7 @@ const icon = (d: string) => (
 /**
  * Floating toolbar for a word selection: 6 semantic highlighters, 2 circle colors,
  * strikethrough, footnote, question bubble, and read-selection-aloud.
+ * On a phone it docks at the bottom, over the player, so it never covers the selected text.
  * Keyboard: Alt+S selects the sentence being read, Alt+A focuses this toolbar, Esc clears.
  */
 export function SelectionPill() {
@@ -54,6 +56,8 @@ export function SelectionPill() {
   const setSelection = useAnnotations((s) => s.setSelection);
   const lookupSelection = useAnnotations((s) => s.lookupSelection);
   const ref = useRef<HTMLDivElement>(null);
+  const phone = useMedia(PHONE);
+  const selecting = useAnnotations((s) => s.selecting);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   /** Move focus into the toolbar once it is positioned (hidden elements can't take focus). */
   const wantFocus = useRef(false);
@@ -66,6 +70,7 @@ export function SelectionPill() {
   }, [pos]);
 
   const place = useCallback(() => {
+    if (phone) return setPos({ left: 0, top: 0 });
     const end = document.querySelector("[data-sel-end]");
     const pill = ref.current;
     if (!end || !pill) return setPos(null);
@@ -76,10 +81,10 @@ export function SelectionPill() {
     if (top + h > window.innerHeight - 96) top = r.top - h - 8; // keep clear of the player bar
     const left = Math.min(Math.max(8, r.right - w / 2), window.innerWidth - w - 8);
     setPos({ left, top });
-  }, []);
+  }, [phone]);
 
   useLayoutEffect(() => {
-    if (!selection) return setPos(null);
+    if (!selection || selecting) return setPos(null);
     // Wait a frame so the selection rects have rendered.
     const id = requestAnimationFrame(place);
     window.addEventListener("scroll", place, true);
@@ -89,7 +94,19 @@ export function SelectionPill() {
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
-  }, [selection, place]);
+  }, [selection, selecting, place]);
+
+  // Docked: bring the end of the selection above the toolbar.
+  useEffect(() => {
+    if (!phone || !selection || selecting) return;
+    const id = requestAnimationFrame(() => {
+      const end = document.querySelector("[data-sel-end]");
+      const top = ref.current?.getBoundingClientRect().top;
+      const over = end && top ? end.getBoundingClientRect().bottom + 40 - top : 0;
+      if (over > 0) end!.closest("main")?.scrollBy({ top: over });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [phone, selection, selecting]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -123,7 +140,7 @@ export function SelectionPill() {
     return () => window.removeEventListener("keydown", onKey);
   }, [setSelection]);
 
-  if (!selection) return null;
+  if (!selection || selecting) return null;
   const highlighters = palette.filter((p) => p.tool === "highlight");
   const circles = palette.filter((p) => p.tool === "circle");
   const count = selection.wordIds.length;
@@ -133,8 +150,10 @@ export function SelectionPill() {
       ref={ref}
       role="toolbar"
       aria-label={`Annotate ${count} selected word${count === 1 ? "" : "s"}`}
-      className="fixed z-40 flex items-center gap-0.5 rounded-xl border border-line bg-elevated p-1 shadow-lg"
-      style={pos ? { left: pos.left, top: pos.top } : { visibility: "hidden", left: 0, top: 0 }}
+      className={`fixed z-40 rounded-xl border border-line bg-elevated p-1 shadow-lg ${
+        phone ? "bottom-[calc(0.5rem+env(safe-area-inset-bottom))] left-2 right-2 docked grid grid-cols-8 landscape:grid-cols-[repeat(15,1fr)]" : "flex items-center gap-0.5"
+      }`}
+      style={phone ? undefined : pos ? { left: pos.left, top: pos.top } : { visibility: "hidden", left: 0, top: 0 }}
       onMouseDown={(e) => e.preventDefault()} // keep the native selection while clicking
       onKeyDown={(e) => {
         if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
@@ -152,12 +171,12 @@ export function SelectionPill() {
           aria-label={`Highlight: ${c.label}`}
           title={`Highlight: ${c.label}`}
           onClick={() => void annotate("highlight", c.key)}
-          className="grid size-8 place-items-center rounded-md hover:bg-panel"
+          className="grid size-8 place-items-center rounded-md [.docked_&]:h-11 [.docked_&]:w-full hover:bg-panel"
         >
           <span className="block size-5 rounded-full ring-1 ring-ink/30" style={{ background: c.color }} />
         </button>
       ))}
-      <span className="mx-1 h-6 w-px bg-line" aria-hidden="true" />
+      {!phone && <span className="mx-1 h-6 w-px bg-line" aria-hidden="true" />}
       {circles.map((c) => (
         <button
           key={c.key}
@@ -165,7 +184,7 @@ export function SelectionPill() {
           aria-label={c.label}
           title={c.label}
           onClick={() => void annotate("circle", c.key)}
-          className="grid size-8 place-items-center rounded-md hover:bg-panel"
+          className="grid size-8 place-items-center rounded-md [.docked_&]:h-11 [.docked_&]:w-full hover:bg-panel"
         >
           <span className="block h-4 w-6 rounded-[50%] border-2" style={{ borderColor: c.color }} />
         </button>
@@ -173,7 +192,7 @@ export function SelectionPill() {
       <Tool label="Strikethrough" onClick={() => void annotate("strike")}>
         {icon("M5 12h14M8 6.5C8 5 9.8 4 12 4s4 1 4 2.5M16 17.5c0 1.5-1.8 2.5-4 2.5s-4-1-4-2.5")}
       </Tool>
-      <span className="mx-1 h-6 w-px bg-line" aria-hidden="true" />
+      {!phone && <span className="mx-1 h-6 w-px bg-line" aria-hidden="true" />}
       <Tool label="Add footnote" onClick={() => void annotate("footnote", undefined, { text: "" })}>
         <span className="font-semibold">
           a<sup>1</sup>
@@ -204,6 +223,19 @@ export function SelectionPill() {
         {icon("M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6")}
       </Tool>
       )}
+      <Tool
+        label="Copy text"
+        onClick={() => {
+          const idx = indexWords(useReader.getState().layouts);
+          const text = selection.wordIds.map((id) => idx.get(id)?.word.text ?? "").join(" ");
+          void navigator.clipboard?.writeText(text).then(
+            () => useAnnotations.setState({ announcement: "Copied", selection: null }),
+            () => useAnnotations.setState({ error: "The text could not be copied." }),
+          );
+        }}
+      >
+        {icon("M9 9h11v11H9zM5 15H4V4h11v1")}
+      </Tool>
       <Tool
         label="Read selection aloud"
         onClick={() => {

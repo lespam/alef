@@ -50,6 +50,8 @@ interface AnnotationState {
   items: Annotation[];
   palette: HighlightColor[];
   selection: WordSelection | null;
+  /** A finger is still dragging the selection: keep menus out of the way. */
+  selecting: boolean;
   placeTool: PlaceTool | null;
   /** Annotation whose editor popover is open. */
   editing: string | null;
@@ -117,6 +119,7 @@ export const useAnnotations = create<AnnotationState>()((set, get) => ({
   items: [],
   palette: [],
   selection: null,
+  selecting: false,
   placeTool: null,
   editing: null,
   markMenu: null,

@@ -30,6 +30,7 @@ import { ReadingProgress } from "./ReadingProgress";
 import { ReflowView } from "./ReflowView";
 import { MarkMenu } from "./MarkMenu";
 import { SelectionPill } from "./SelectionPill";
+import { TouchSelection } from "./TouchSelection";
 import { TranslateMenu } from "./TranslateMenu";
 import { WordLookup } from "./WordLookup";
 import { ZonePanel } from "./ZonePanel";
@@ -92,6 +93,13 @@ export function Reader({ documentId }: { documentId: string }) {
     void useStudy.getState().load(documentId);
     void usePlace.getState().load(documentId);
   }, [documentId]);
+
+  // Turning the phone changes the width the page has to fit.
+  useEffect(() => {
+    const fit = () => useReader.getState().fitWidth();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
 
   // Esc cancels a placement tool.
   useEffect(() => {
@@ -169,7 +177,7 @@ export function Reader({ documentId }: { documentId: string }) {
       >
         <Icon name="chevron" />
       </Link>
-      <h1 className="mr-3 min-w-0 max-w-xs truncate text-sm font-medium">{r.doc?.title ?? "Loading…"}</h1>
+      <h1 data-reader-title className="mr-3 min-w-0 max-w-xs truncate text-sm font-medium">{r.doc?.title ?? "Loading…"}</h1>
       {r.doc && (
         <>
           <Segmented
@@ -208,6 +216,7 @@ export function Reader({ documentId }: { documentId: string }) {
               )}
               <button
                 type="button"
+                data-zone-editor
                 onClick={toggleEdit}
                 aria-pressed={r.editMode}
                 className={`ml-2 shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-sm ${
@@ -304,7 +313,7 @@ export function Reader({ documentId }: { documentId: string }) {
       {r.viewMode === "reflow" ? (
         <ReflowView />
       ) : (
-        <div className="flex flex-col gap-6 px-6 pb-32 pt-8">
+        <div data-pages className="flex flex-col gap-6 px-6 pb-32 pt-8">
           {r.pages.map((p) => (
             <PdfPage key={p.id} pdf={pdf} info={p} />
           ))}
@@ -313,6 +322,7 @@ export function Reader({ documentId }: { documentId: string }) {
       {r.doc && !r.editMode && <PlayerBar />}
       {!r.editMode && (
         <>
+          <TouchSelection />
           <SelectionPill />
           <AnnotationEditor />
           <MarkMenu />

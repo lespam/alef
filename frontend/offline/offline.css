@@ -3,7 +3,8 @@
 @source ".";
 
 /* Phones: the side panel covers the page instead of squeezing it. */
-@media (max-width: 767px) {
+/* Same condition as PHONE in src/lib/useMedia.ts; the second part is a phone on its side. */
+@media (max-width: 767px), (max-height: 500px) {
   aside[aria-label="Inspector"] {
     position: fixed;
     inset: 3rem 0 0 auto;
@@ -11,16 +12,88 @@
     z-index: 30;
     box-shadow: 0 0 40px rgb(0 0 0 / 0.25);
   }
-  /* One row of tools that slides sideways. */
-  header > div:first-child {
-    flex-wrap: nowrap;
-    overflow-x: auto;
+  /* The side rail becomes a bar at the bottom, so pages get the whole width. */
+  div:has(> nav[aria-label="Workspace"]) {
+    flex-direction: column-reverse;
   }
-  header > div:first-child > * {
+  div:has(> nav[aria-label="Workspace"]) > div {
+    min-height: 0;
+  }
+  nav[aria-label="Workspace"] {
+    width: 100%;
+    flex-direction: row;
+    justify-content: space-around;
+    gap: 0;
+    padding: 0.125rem;
+    border-width: 1px 0 0;
+  }
+  nav[aria-label="Workspace"] > div,
+  nav[aria-label="Workspace"] a span {
+    display: none;
+  }
+  nav[aria-label="Workspace"] a {
+    flex: 1;
+    min-height: 2.75rem;
+    justify-content: center;
+    padding: 0;
+  }
+  /* Reader: title and general buttons above, reading tools below, no bottom bar. */
+  body:has([data-reader-title]) nav[aria-label="Workspace"] {
+    display: none;
+  }
+  header:has([data-reader-title]) {
+    flex-wrap: wrap;
+    padding-inline: 0.5rem;
+    row-gap: 0;
+  }
+  header:has([data-reader-title]) > div:first-child {
+    display: contents;
+  }
+  header h1[data-reader-title] {
+    flex: 1;
+    max-width: none;
+    margin-right: 0;
+  }
+  header:has([data-reader-title]) > div:first-child > :not(a, h1) {
+    order: 2;
+    margin-block: 0 0.25rem;
+  }
+  /* Starts the second row. */
+  header:has([data-reader-title])::after {
+    content: "";
+    order: 1;
+    width: 100%;
+  }
+  header:has([data-reader-title]) > :not(div) {
     flex-shrink: 0;
   }
-  header h1 {
-    max-width: 6rem;
+  /* Drawing zones needs a mouse. */
+  [data-zone-editor],
+  header [aria-label="Zoom"] > span {
+    display: none;
+  }
+  [data-pages] {
+    padding: 0.5rem 0.5rem 9rem;
+    gap: 0.75rem;
+  }
+  article.reading-surface {
+    padding-top: 1.25rem;
+    padding-bottom: 9rem;
+  }
+  [data-player] {
+    position: fixed;
+    inset: auto 0 calc(0.5rem + env(safe-area-inset-bottom));
+    padding-inline: 0.5rem;
+  }
+  /* Titles of documents may take two lines. */
+  main a.truncate {
+    white-space: normal;
+  }
+  /* Smaller text makes iPhones zoom in when a field gets the focus. */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
   }
   [role="toolbar"][aria-label="Read aloud"] {
     white-space: nowrap;
@@ -29,7 +102,17 @@
     display: none;
   }
   [role="toolbar"][aria-label="Read aloud"] .w-28 {
-    width: 4rem;
+    width: 3.5rem;
+  }
+  [role="toolbar"][aria-label="Read aloud"] {
+    gap: 0;
+    max-width: 100%;
+  }
+  [role="toolbar"][aria-label="Read aloud"] label {
+    margin-left: 0;
+  }
+  [role="toolbar"][aria-label="Read aloud"] > button:last-child {
+    padding-inline: 0.5rem;
   }
   main .px-8 {
     padding-inline: 1rem;

@@ -594,7 +594,7 @@ export function AnnotationEditor() {
       ref={ref}
       role="dialog"
       aria-labelledby={titleId}
-      className="fixed z-50 w-80 rounded-xl border border-line bg-elevated p-4 shadow-xl"
+      className="fixed z-50 max-h-[calc(100dvh-1rem)] w-80 overflow-y-auto rounded-xl border border-line bg-elevated p-4 shadow-xl"
       style={pos ?? { visibility: "hidden", left: 0, top: 0 }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {

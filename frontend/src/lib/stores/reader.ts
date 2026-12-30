@@ -4,6 +4,7 @@ import { create } from "zustand";
 
 import { api, type BBox, type DocumentDetail, type PageInfo, type PageLayout, type ZoneBehavior } from "@/lib/api";
 import { OFFLINE } from "@/lib/platform";
+import { PHONE } from "@/lib/useMedia";
 
 export type ViewMode = "page" | "reflow";
 export type EditorTool = "select" | "draw" | "split";
@@ -14,6 +15,9 @@ interface ReaderState {
   layouts: Record<number, PageLayout>;
   viewMode: ViewMode;
   zoom: number;
+  /** Phones: the page fills the width; this is also the smallest zoom. */
+  fitZoom: number | null;
+  fitWidth: () => void;
   editMode: boolean;
   tool: EditorTool;
   selected: string[]; // zone ids, all on one page
@@ -72,6 +76,15 @@ export const useReader = create<ReaderState>()((set, get) => {
     layouts: {},
     viewMode: "page",
     zoom: 1.25,
+    fitZoom: null,
+    fitWidth: () => {
+      const { pages, zoom, fitZoom } = get();
+      if (!OFFLINE || !pages.length) return;
+      if (!window.matchMedia(PHONE).matches) return set({ fitZoom: null });
+      // Rounded down so the page never ends up wider than the screen.
+      const next = Math.floor(((window.innerWidth - 16) / Math.max(...pages.map((p) => p.width))) * 1000) / 1000;
+      set({ fitZoom: next, zoom: fitZoom === null || zoom <= fitZoom ? next : Math.max(zoom, next) });
+    },
     editMode: false,
     tool: "select",
     selected: [],
@@ -80,13 +93,13 @@ export const useReader = create<ReaderState>()((set, get) => {
     announcement: "",
 
     open: async (documentId) => {
-      set({ doc: null, pages: [], layouts: {}, selected: [], error: null });
+      set({ doc: null, pages: [], layouts: {}, selected: [], error: null, fitZoom: null });
       try {
         const [doc, pages] = await Promise.all([api.document(documentId), api.pages(documentId)]);
         // A page that fits on a phone is too small to read: start in Reflow there.
-        const phone = OFFLINE && window.innerWidth < 768;
+        const phone = OFFLINE && window.matchMedia(PHONE).matches;
         set({ doc, pages, viewMode: doc.has_pdf && !phone ? "page" : "reflow" });
-        if (phone && pages[0]) get().setZoom((window.innerWidth - 88) / pages[0].width);
+        get().fitWidth();
       } catch (err) {
         set({ error: err instanceof Error ? err.message : String(err) });
       }
@@ -111,7 +124,11 @@ export const useReader = create<ReaderState>()((set, get) => {
     },
 
     setViewMode: (viewMode) => set({ viewMode, editMode: viewMode === "page" && get().editMode }),
-    setZoom: (zoom) => set({ zoom: Math.min(3, Math.max(0.5, Math.round(zoom * 100) / 100)) }),
+    setZoom: (zoom) => {
+      const fit = get().fitZoom;
+      if (fit !== null && zoom <= fit) return set({ zoom: fit });
+      set({ zoom: Math.min(3, Math.max(fit ?? 0.5, Math.round(zoom * 100) / 100)) });
+    },
     setEditMode: (editMode) => set({ editMode, tool: "select", selected: [] }),
     setTool: (tool) => set({ tool }),
     select: (zoneId, additive) =>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, type MouseEvent, type PointerEvent } from "react";
 
 import { bboxOf, type BBox, type PageLayout, type Word } from "@/lib/api";
 import { openMarksAt, pageWords, useAnnotations } from "@/lib/stores/annotations";
@@ -46,6 +46,7 @@ export function lineRects(words: { word: Word; zoneId: string }[]): BBox[] {
  * Interaction + dual-color TTS highlight over a PDF page, in PDF point space.
  * - Click a word: read aloud from there (preference "click to read"); click a marked word:
  *   mark menu (edit, recolor, read, delete).  - Drag across words: select them (annotation pill).
+ * - Touch: a tap acts as a click; swiping scrolls; holding selects (TouchSelection).
  * - With a placement tool active (sticky, text box, voice): click drops the note.
  * `mix-blend-mode: multiply` keeps the page ink readable under the colors.
  */
@@ -82,11 +83,13 @@ export function TtsHighlight({ layout }: { layout: PageLayout }) {
   const placeTool = useAnnotations((s) => s.placeTool);
   const drag = useRef<{ start: number; end: number; moved: boolean; x: number; y: number } | null>(null);
 
-  const toPage = (e: PointerEvent) => {
+  const mouse = useRef(true);
+
+  const toPage = (e: { clientX: number; clientY: number }) => {
     const ctm = svgRef.current?.getScreenCTM();
     return ctm ? new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse()) : null;
   };
-  const hit = (e: PointerEvent): number => {
+  const hit = (e: { clientX: number; clientY: number }): number => {
     const p = toPage(e);
     if (!p) return -1;
     return ordered.findIndex(({ word }) => {
@@ -102,8 +105,15 @@ export function TtsHighlight({ layout }: { layout: PageLayout }) {
     });
   };
 
+  const act = (i: number, x: number, y: number) => {
+    const { zone, word } = ordered[i];
+    if (openMarksAt(zone.id, word.id, x, y)) return;
+    if (usePreferences.getState().clickToRead) void readAloud.start(zone.id, word.id);
+  };
+
   const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
-    if (e.button !== 0) return;
+    mouse.current = e.pointerType === "mouse";
+    if (e.button !== 0 || !mouse.current) return;
     if (placeTool) {
       const p = toPage(e);
       if (p) void useAnnotations.getState().place(pageIndex, [Math.round(p.x), Math.round(p.y)]);
@@ -134,10 +144,19 @@ export function TtsHighlight({ layout }: { layout: PageLayout }) {
     const d = drag.current;
     drag.current = null;
     if (!d) return;
-    if (!d.moved) {
-      const { zone, word } = ordered[d.start];
-      if (openMarksAt(zone.id, word.id, e.clientX, e.clientY)) return;
-      if (usePreferences.getState().clickToRead) void readAloud.start(zone.id, word.id);
+    if (!d.moved) act(d.start, e.clientX, e.clientY);
+  };
+  /** Taps only: the browser sends no click after a swipe. */
+  const onClick = (e: MouseEvent) => {
+    if (mouse.current) return;
+    const s = useAnnotations.getState();
+    if (placeTool) {
+      const p = toPage(e);
+      if (p) void s.place(pageIndex, [Math.round(p.x), Math.round(p.y)]);
+    } else if (s.selection) s.setSelection(null);
+    else {
+      const i = hit(e);
+      if (i >= 0) act(i, e.clientX, e.clientY);
     }
   };
 
@@ -151,15 +170,16 @@ export function TtsHighlight({ layout }: { layout: PageLayout }) {
     <svg
       ref={svgRef}
       viewBox={`0 0 ${width} ${height}`}
-      className={`absolute inset-0 h-full w-full touch-none mix-blend-multiply ${placeTool ? "cursor-crosshair" : "cursor-text"}`}
+      className={`absolute inset-0 h-full w-full touch-manipulation mix-blend-multiply ${placeTool ? "cursor-crosshair" : "cursor-text"}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onClick={onClick}
       onPointerCancel={() => (drag.current = null)}
       onDoubleClick={(e) => {
         // Double-click selects one word (the first click started reading: pause it).
-        const i = hit(e as unknown as PointerEvent);
-        if (i < 0 || placeTool) return;
+        const i = hit(e);
+        if (i < 0 || placeTool || !mouse.current) return;
         readAloud.pause();
         select(i, i);
       }}
@@ -168,6 +188,7 @@ export function TtsHighlight({ layout }: { layout: PageLayout }) {
       {selRects.map((b, i) => (
         <rect
           key={`sel${i}`}
+          data-sel-start={i === 0 ? "" : undefined}
           data-sel-end={i === selRects.length - 1 ? "" : undefined}
           x={b[0] - 1}
           y={b[1] - 1}

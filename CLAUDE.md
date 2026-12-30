@@ -75,7 +75,7 @@ frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zu
                     PlayerBar, VoiceSelect, AnnotationLayer (marks SVG + note markers),
                     TranslateMenu (dialog + language switch), ReadingProgress (line under the
                     top bar), BookmarkButton, PictureTool (choose a picture to explain),
-                    SelectionPill, AnnotationEditor (popover per type), MarkMenu, NotesPanel
+                    SelectionPill, TouchSelection (finger selection), AnnotationEditor (popover per type), MarkMenu, NotesPanel
     settings/       VoiceSettings (Gemini key, engines, default voice), AISettings
                     (providers, Claude/OpenAI keys, cloud fallback, task routes, indexing),
                     ConnectorSettings (#connections: Obsidian vault, Google Drive),
@@ -299,6 +299,8 @@ voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in au
   Highlight/strike/underline/circle/free-text/text (sticky, footnote `[n]`, question, voice
   transcript) annotations; mark notes (`body.note`) go in the annotation content. The stored
   original is never modified.
+  Touch (`TouchSelection`, Page and Reflow): swipe scrolls, tap = click, hold a word selects, drag
+  extends, two handles adjust. Native text selection is off for touch; the pill has "Copy text".
   Keyboard: Alt+S selects the sentence being read and focuses the pill; arrows move in
   the pill; Esc clears. Sticky / text box / voice: top-bar tool, then click the page.
 - TTS "read selection" and "read highlights aloud" use ranged queue items
@@ -485,6 +487,8 @@ voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in au
 - Ported logic is checked against the Python code: `python -m scripts.offline_fixtures` writes
   `offline/test/expected.json`. Regenerate it when those services change.
 - The service worker caches files by content hash; an update waits until the person accepts it.
+- **Phones** (`PHONE` in `lib/useMedia.ts`, same media query in `offline.css`): bottom bar instead of
+  the left rail, two-row reader toolbar, PDF fits the width (`fitZoom`), Zone Editor hidden.
 - The CSP in `offline/index.html` allows no outside address except Crossref (DOI lookup).
 
 ### Migrations

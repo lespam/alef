@@ -130,7 +130,7 @@ export function PlayerBar() {
             .join(" ");
 
   return (
-    <div className="pointer-events-none sticky bottom-4 z-20 flex flex-col items-center gap-2 px-4">
+    <div data-player className="pointer-events-none sticky bottom-4 z-20 flex flex-col items-center gap-2 px-4">
       {(panel !== "none" || error || statusText) && (
         <div className="pointer-events-auto w-full max-w-xl rounded-xl border border-line bg-elevated p-4 text-sm shadow-lg">
           {error && (

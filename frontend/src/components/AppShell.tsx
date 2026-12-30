@@ -30,7 +30,7 @@ export function AppShell({
         <ProfileBanner />
         <TopBar>{toolbar}</TopBar>
         {belowToolbar}
-        <main id="main" className="flex-1 overflow-y-auto">
+        <main id="main" className="relative flex-1 overflow-y-auto">
           {children}
         </main>
       </div>

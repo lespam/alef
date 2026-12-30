@@ -82,6 +82,7 @@ const ZoneWords = memo(function ZoneWords({ zone, bionic }: { zone: Zone; bionic
     const own = selected?.filter((id) => zone.words.some((w) => w.id === id));
     return own?.length ? new Set(own) : null;
   }, [selected, zone]);
+  const selStart = selected?.[0];
   const selEnd = selected?.at(-1);
 
   useEffect(() => {
@@ -108,9 +109,11 @@ const ZoneWords = memo(function ZoneWords({ zone, bionic }: { zone: Zone; bionic
             <span
               ref={active ? activeRef : undefined}
               data-word-id={w.id}
+              data-sel-start={w.id === selStart ? "" : undefined}
               data-sel-end={w.id === selEnd ? "" : undefined}
               onClick={(e) => {
                 if (window.getSelection()?.isCollapsed === false) return; // finishing a drag-select
+                if (useAnnotations.getState().selection) return; // a tap that only clears the selection
                 if (openMarksAt(zone.id, w.id, e.clientX, e.clientY)) return;
                 if (usePreferences.getState().clickToRead) void readAloud.start(zone.id, w.id);
               }}
@@ -216,8 +219,12 @@ export function ReflowView() {
   const loading = pages.some((p) => !layouts[p.page_index]);
   const setSelection = useAnnotations((s) => s.setSelection);
 
+  /** Touch selects with TouchSelection, not with the native text selection. */
+  const touch = useRef(false);
+
   /** Map the native text selection to word ids (first page of the selection only). */
   const captureSelection = () => {
+    if (touch.current) return;
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || !sel.rangeCount) {
       if (useAnnotations.getState().selection) setSelection(null);
@@ -237,8 +244,12 @@ export function ReflowView() {
 
   return (
     <article
-      className="reading-surface mx-auto min-h-full px-8 pb-32 pt-12"
+      className="reading-surface mx-auto min-h-full pointer-coarse:select-none px-8 pb-32 pt-12"
       aria-busy={loading}
+      onPointerDown={(e) => {
+        touch.current = e.pointerType !== "mouse";
+      }}
+      onClick={() => touch.current && useAnnotations.getState().selection && setSelection(null)}
       onMouseUp={captureSelection}
       onKeyUp={(e) => e.shiftKey && captureSelection()}
     >

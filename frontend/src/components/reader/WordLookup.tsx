@@ -121,7 +121,7 @@ export function WordLookup() {
       role="dialog"
       aria-labelledby={titleId}
       aria-busy={loading}
-      className="fixed z-50 max-h-[70vh] w-96 overflow-y-auto rounded-xl border border-line bg-elevated p-4 shadow-xl"
+      className="fixed z-50 max-h-[70vh] w-96 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-line bg-elevated p-4 shadow-xl"
       style={pos ?? { visibility: "hidden", left: 0, top: 0 }}
     >
       <div className="flex items-start gap-2">

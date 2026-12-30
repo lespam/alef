@@ -64,7 +64,7 @@ export function PdfPage({ pdf, info }: { pdf: PDFDocumentProxy | null; info: Pag
   return (
     <div
       ref={wrapRef}
-      className="relative mx-auto bg-white shadow-sm ring-1 ring-line"
+      className="relative mx-auto select-none bg-white shadow-sm ring-1 ring-line"
       style={{ width: info.width * zoom, height: info.height * zoom }}
       aria-label={`Page ${info.page_index + 1}`}
       data-page-index={info.page_index}

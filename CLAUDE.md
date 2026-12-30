@@ -105,6 +105,7 @@ frontend/     Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zu
   offline/        Offline web app (Vite), see §4 "Offline web app"
     server/         /api answered in the browser: index.ts (routes), db.ts (IndexedDB), ingest,
                     layout, text, zones, annotations, dictionary, writing, citations, profiles…
+    drive/          Google Drive in the browser: signin (redirect, no secret), api, sync, store
     speech.ts       device voices behind the player interface; pwa.ts + sw.js (offline copy)
     shims/          next/link, next/navigation, next/dynamic on hash routes; router.ts
     public/data/    generated dictionaries (committed; `make offline-data`)
@@ -478,14 +479,25 @@ voice_note:   body = { "duration_s": 12.3, "transcript": "…" }  // audio in au
   A new endpoint used by a shared component needs a route in `offline/server/index.ts`, or the
   component must hide that control when `OFFLINE`.
 - **Not available there:** AI, document translation, Kokoro/Gemini voices, audio export, OCR,
-  annotated PDF, transcription, Obsidian/Drive/OPDS.
+  annotated PDF, transcription, Obsidian/OPDS.
 - **Ids** contain their page (`<doc>.<page>.z<i>`, `<doc>.<page>.w<n>`): one IndexedDB row per page.
 - **Speech time = word index**: timings are `{start_ts: i, end_ts: i + 0.95}`; `DevicePlayer`
   speaks up to the next pause (`stopAfter`) and reports `chunkend`.
 - Ported logic is checked against the Python code: `python -m scripts.offline_fixtures` writes
   `offline/test/expected.json`. Regenerate it when those services change.
 - The service worker caches files by content hash; an update waits until the person accepts it.
-- The CSP in `offline/index.html` allows no outside address except Crossref (DOI lookup).
+- The CSP in `offline/index.html` allows no outside address except Crossref (DOI lookup) and
+  `www.googleapis.com` (Drive).
+- **Google Drive** (`offline/drive/`, separate from the backend connector): full-page redirect to Google
+  and back with a 1-hour token (`response_type=token`; no secret, no Google script, no popup), kept in
+  `sessionStorage`. Scope `drive.file` only. The client id is public (`GOOGLE_CLIENT_ID` in
+  `offline/vite.config.mts`, or the env var at build time); empty = the Drive buttons don't exist.
+  "Open from Google Drive" uses Google's picker inside the sign-in (`trigger_onepick`).
+- **Drive sync** (`drive/sync.ts`, only when the person presses the button): `LuminaRead data.zip` = all
+  tables + deletions, merged row by row (newest `updated_at` wins); imported files and voice notes are
+  separate Drive files sent once. So every edit must set `updated_at`, and `db.remove` records
+  deletions in `settings` (`deleted:<table>/<id>`). Profiles, settings and preferences never sync.
+- Document ids come from the file's SHA-256, so the same file on two devices is one document.
 
 ### Migrations
 Step 1 uses `Base.metadata.create_all` (`make init-db`, also run on API startup).

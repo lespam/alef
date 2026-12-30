@@ -11,6 +11,8 @@ import { useProfile } from "@/lib/stores/profile";
 import { speak } from "@/lib/tts/speak";
 
 import { makeBackup, restoreBackup } from "./backup";
+import { DriveCard } from "./drive/DriveControls";
+import { driveAvailable } from "./drive/signin";
 import { installed, saveForOffline, usePwa } from "./pwa";
 
 const PRIMARY = "rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink disabled:opacity-60";
@@ -180,6 +182,7 @@ export function OfflineSettings() {
     <AppShell toolbar={<h1 className="px-2 text-sm font-medium">Settings</h1>}>
       <div className="mx-auto flex max-w-3xl flex-col gap-6 px-8 py-8">
         <OfflineCard />
+        <DriveCard />
         <BackupCard />
         <VoiceCard />
       </div>
@@ -187,7 +190,8 @@ export function OfflineSettings() {
       <div className="mx-auto max-w-3xl px-8 pb-12">
         <Card title="About this version">
           <p>
-            Your documents, notes and recordings stay on this device. Nothing is uploaded. Two things can use the internet: looking up a DOI, and voices marked “needs internet”.
+            Your documents, notes and recordings stay on this device. {driveAvailable ? "Nothing is uploaded unless you save to your own Google Drive." : "Nothing is uploaded."} Looking up a DOI and
+            voices marked “needs internet” also use the internet.
           </p>
           <p className="text-ink-muted">
             Dictionaries: English from{" "}

@@ -19,7 +19,19 @@ export const TABLES = [
 export type Table = (typeof TABLES)[number];
 export interface Row {
   id: string;
+  /** ISO time of the last change; Drive sync keeps the newest version of a row. */
+  updated_at?: string;
 }
+
+/** Deletions in these tables are remembered in `settings`, so that sync doesn't bring the rows back. */
+const REMEMBERED = new Set<Table>(["documents", "annotations", "bookmarks", "cornell", "vocabulary", "mindmaps", "citations", "sketches"]);
+export const DELETED = "deleted:";
+/** Settings row of a deletion: value = ISO time. */
+export interface Deletion extends Row {
+  value: string;
+}
+const deletionId = (t: Table, id: string) => `${DELETED}${t}/${id}`;
+const withDeletions = (t: Table): Table[] => (REMEMBERED.has(t) ? [t, "settings"] : [t]);
 
 let opening: Promise<IDBDatabase> | null = null;
 
@@ -71,11 +83,18 @@ export const db = {
   ofDocument: <T extends Row>(t: "pages" | "annotations" | "bookmarks", documentId: string) =>
     run<T[]>([t], "readonly", (tx) => tx.objectStore(t).index("document_id").getAll(documentId)),
   put: <T extends Row>(t: Table, ...rows: T[]) =>
-    run<void>([t], "readwrite", (tx) => {
-      for (const r of rows) tx.objectStore(t).put(r);
+    run<void>(withDeletions(t), "readwrite", (tx) => {
+      for (const r of rows) {
+        tx.objectStore(t).put(r);
+        if (REMEMBERED.has(t)) tx.objectStore("settings").delete(deletionId(t, r.id));
+      }
     }),
   remove: (t: Table, ...ids: string[]) =>
-    run<void>([t], "readwrite", (tx) => {
-      for (const id of ids) tx.objectStore(t).delete(id);
+    run<void>(withDeletions(t), "readwrite", (tx) => {
+      const value = new Date().toISOString();
+      for (const id of ids) {
+        tx.objectStore(t).delete(id);
+        if (REMEMBERED.has(t)) tx.objectStore("settings").put({ id: deletionId(t, id), value } satisfies Deletion);
+      }
     }),
 };

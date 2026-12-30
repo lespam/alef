@@ -3,7 +3,7 @@
 import type { BBox, Word, Zone, ZoneBehavior, ZoneKind } from "@/lib/api";
 
 import { db } from "./db";
-import { ApiProblem, uuid } from "./http";
+import { ApiProblem, now, uuid } from "./http";
 import { boxFields, numberWords, orderIndex, union, type PageRow } from "./layout";
 
 const box = (r: { x0: number | null; y0: number | null; x1: number | null; y1: number | null }): BBox | null =>
@@ -44,7 +44,7 @@ function rebuild(z: Zone, keepBox = false) {
 async function save(p: PageRow, touched: Zone[] = []) {
   p.zones = p.zones.filter((z) => z.words.length || !touched.includes(z) || z.kind === "figure" || z.kind === "table");
   p.zones.forEach((z, i) => (z.order_index = orderIndex(p.page.page_index, i)));
-  await db.put("pages", p);
+  await db.put("pages", { ...p, updated_at: now() });
 }
 
 const blank = (p: PageRow, from: Partial<Zone>): Zone => ({

@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 
 import { describe, expect, it, vi } from "vitest";
 
+import { authUrl, readAnswer } from "../drive/signin";
+import { plan, type Snapshot } from "../drive/plan";
 import { calculate } from "../server/calculator";
 import { bibliography, bibtexKey, formatted, fromDocument } from "../server/citations";
 import { lookup, predict, source, spellcheck } from "../server/dictionary";
@@ -159,5 +161,46 @@ describe("speech", () => {
     expect(said).toEqual(["two.", "Three four five."]);
     expect(times.map((t) => +t.toFixed(2))).toEqual([1.96, 4.96]);
     expect(p.ended).toBe(true);
+  });
+});
+
+describe("Google Drive", () => {
+  const SCOPE = "https://www.googleapis.com/auth/drive.file";
+  const pending = { state: "s1", action: "open" as const, until: 2000 };
+  const ok = `#state=s1&access_token=T&expires_in=3600&scope=${encodeURIComponent(SCOPE)}&picked_file_ids=a,b`;
+  it("reads Google's answer only when we asked for it", () => {
+    expect(readAnswer("#/read/x?page=2", pending, 1000)).toBeNull();
+    expect(readAnswer(ok, pending, 1000)).toMatchObject({ action: "open", picked: ["a", "b"], error: null, token: { value: "T" } });
+    for (const p of [null, { ...pending, state: "other" }, { ...pending, until: 1 }]) {
+      expect(readAnswer(ok, p, 1000)).toMatchObject({ token: null, error: expect.stringMatching(/expired/) });
+    }
+    expect(readAnswer("#error=access_denied&state=s1", pending, 1000)).toMatchObject({ token: null, error: "Google Drive was not connected." });
+    expect(readAnswer("#state=s1&access_token=T&scope=email", pending, 1000)).toMatchObject({ token: null });
+  });
+  it("asks for the smallest permission", () => {
+    const q = new URL(authUrl("sync", "s", "https://x/")).searchParams;
+    expect(q.get("scope")).toBe(SCOPE);
+    expect(q.has("trigger_onepick")).toBe(false);
+  });
+
+  const row = (id: string, updated_at?: string, document_id = "d") => ({ id, updated_at, document_id });
+  const snap = (rows: Snapshot["rows"], deleted = {}): Snapshot => ({ rows, deleted });
+  it("keeps the newest version of each row", () => {
+    const mine = snap({ documents: [row("d", "1")], annotations: [row("a", "2"), row("b", "5")], pages: [row("p"), row("q", "3")] });
+    const theirs = snap({ documents: [row("d", "1")], annotations: [row("a", "3"), row("b", "4"), row("c", "1")], pages: [row("p", "2"), row("q")] });
+    const { put } = plan(mine, theirs);
+    expect(put.documents).toEqual([]);
+    expect(put.annotations!.map((r) => r.id)).toEqual(["a", "c"]);
+    expect(put.pages!.map((r) => r.id)).toEqual(["p"]);
+  });
+  it("deletes on both sides unless the row changed later", () => {
+    const mine = snap({ documents: [row("d", "1"), row("e", "1")], bookmarks: [row("k", "9")] }, { "documents/f": "4" });
+    const theirs = snap({ documents: [row("d", "1"), row("f", "1")], pages: [row("f.0", undefined, "f")] }, { "documents/e": "3", "bookmarks/k": "5" });
+    const { put, remove, deleted } = plan(mine, theirs);
+    expect(remove.documents).toEqual(["e"]);
+    expect(remove.bookmarks).toEqual([]);
+    expect(put.documents).toEqual([]);
+    expect(put.pages).toEqual([]); // pages of a document deleted here
+    expect(deleted).toMatchObject({ "documents/e": "3", "documents/f": "4" });
   });
 });

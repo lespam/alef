@@ -1,5 +1,6 @@
 /** Offline app: the same screens as the full app, answered by server/ inside the browser. */
 
+import "./drive/signin"; // first: it takes Google's answer out of the address before the router reads it
 import "@fontsource-variable/inter";
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/newsreader";
@@ -29,6 +30,8 @@ import { refreshVoices } from "@/lib/hooks/useVoices";
 import { setPlayerFactory, setTransport } from "@/lib/platform";
 import { usePreferences } from "@/lib/stores/preferences";
 
+import { DriveOpen } from "./drive/DriveControls";
+import { resumeDrive, useDrive } from "./drive/store";
 import { OfflineSettings } from "./OfflineSettings";
 import { applyUpdate, startPwa, usePwa } from "./pwa";
 import { useRoute } from "./router";
@@ -74,9 +77,14 @@ function Screen({ path }: { path: string }) {
   if (section === "write") return a ? <WritingStudio key={a} mapId={a} /> : <WritingLibrary />;
   if (section === "sketch") return a ? <SketchBoard key={a} id={a} /> : <SketchLibrary />;
   if (section === "settings") return <OfflineSettings />;
+  return <Library />;
+}
+
+function Library() {
+  const changes = useDrive((s) => s.changes); // new documents from Drive: read the list again
   return (
     <AppShell toolbar={<h1 className="px-2 text-sm font-medium">Library</h1>}>
-      <LibraryView />
+      <LibraryView key={changes} extra={<DriveOpen />} />
     </AppShell>
   );
 }
@@ -116,4 +124,5 @@ createRoot(document.getElementById("root")!).render(
 
 void startPwa();
 void resumeIngestion();
+void resumeDrive();
 void navigator.storage?.persist?.();
